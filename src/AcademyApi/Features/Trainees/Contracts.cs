@@ -1,0 +1,50 @@
+using AcademyApi.Domain;
+
+namespace AcademyApi.Features.Trainees;
+
+public record TraineeDto(
+    Guid Id,
+    string Name,
+    string Phone1,
+    string? Phone2,
+    Guid CourseId,
+    string CourseName,
+    Guid? GroupId,
+    string? GroupName,
+    string PayType,
+    string Currency,
+    decimal TotalPrice,
+    decimal OriginalPrice,
+    int DiscountPct,
+    string? DiscountReason,
+    bool WantsCert,
+    decimal CertFee,
+    decimal PaidAmount,
+    decimal Remaining,
+    string? InstallmentDueDate,
+    string Status,
+    string? StatusNote,
+    Guid? TransferMethodId,
+    string? TransferMethodName,
+    string MarketerName,
+    string? CsName,
+    string? Notes,
+    string? RowColor,
+    string BusinessDate,
+    string CreatedAt,
+    Guid? AddedByUserId,
+    string? AddedByName,
+    decimal? RefundAmount,
+    string? RefundMethodName,
+    string? WithdrawStance);
+
+public static class TraineeMapping
+{
+    public static TraineeDto ToDto(this Booking b, string? addedByName = null, string? refundMethodName = null) => new(
+        b.Id, b.Name, b.Phone1, b.Phone2, b.CourseId, b.Course?.Name ?? "", b.GroupId, b.Group?.Name,
+        b.PayType.ToString(), b.Currency.ToString(), b.TotalPrice, b.OriginalPrice, b.DiscountPct, b.DiscountReason,
+        b.WantsCert, b.CertFee, b.PaidAmount, b.Remaining, b.InstallmentDueDate, b.Status.ToString(), b.StatusNote,
+        b.TransferMethodId, b.TransferMethod?.Name, b.MarketerName, b.CsName, b.Notes, b.RowColor,
+        b.BusinessDate.ToString("yyyy-MM-dd"), b.CreatedAt.ToString("yyyy-MM-dd'T'HH:mm:ss"),
+        b.AddedByUserId, addedByName, b.RefundAmount, refundMethodName, b.WithdrawStance);
+}

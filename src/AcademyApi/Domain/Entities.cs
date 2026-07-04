@@ -1,0 +1,181 @@
+namespace AcademyApi.Domain;
+
+public class AppUser
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Username { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    public Role Role { get; set; }
+    public string? Phone { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class Course
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public decimal? PriceEgp { get; set; }
+    public decimal? PriceUsd { get; set; }
+    public ICollection<Group> Groups { get; set; } = new List<Group>();
+}
+
+public class TransferMethod
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "";
+    public PaymentCategory Category { get; set; }
+}
+
+public class Group
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid CourseId { get; set; }
+    public Course? Course { get; set; }
+    public string Name { get; set; } = "";
+    public string? Schedule { get; set; }
+    public string? ManagerName { get; set; }
+    public string? ManagerPhone { get; set; }
+    public string? Lecturer { get; set; }
+    public bool IncludesCert { get; set; }
+    public ICollection<GroupInstallment> Installments { get; set; } = new List<GroupInstallment>();
+}
+
+/// <summary>An installment due-date template attached to a group (date label is human text, e.g. "15 يوليو").</summary>
+public class GroupInstallment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    public Group? Group { get; set; }
+    public string DueDateLabel { get; set; } = "";
+    public decimal Amount { get; set; }
+}
+
+public class Booking
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Phone1 { get; set; } = "";
+    public string? Phone2 { get; set; }
+
+    public Guid CourseId { get; set; }
+    public Course? Course { get; set; }
+    public Guid? GroupId { get; set; }
+    public Group? Group { get; set; }
+    public Guid? TransferMethodId { get; set; }
+    public TransferMethod? TransferMethod { get; set; }
+
+    public PayType PayType { get; set; }
+    public Currency Currency { get; set; }
+    public decimal TotalPrice { get; set; }
+    public decimal OriginalPrice { get; set; }
+    public int DiscountPct { get; set; }
+    public string? DiscountReason { get; set; }
+    public bool WantsCert { get; set; }
+    public decimal CertFee { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal Remaining { get; set; }
+
+    /// <summary>Required when PayType = Installment (the business rule: partial payment needs a due date).</summary>
+    public string? InstallmentDueDate { get; set; }
+
+    public TraineeStatus Status { get; set; } = TraineeStatus.Active;
+    public string? StatusNote { get; set; }
+
+    // Withdrawal / refund bookkeeping
+    public decimal? RefundAmount { get; set; }
+    public Guid? RefundMethodId { get; set; }
+    public string? WithdrawStance { get; set; }
+
+    public string MarketerName { get; set; } = "";
+    public string? CsName { get; set; }
+    public string? Notes { get; set; }
+
+    /// <summary>Optional row highlight colour chosen in the trainees table (cosmetic, persisted server-side).</summary>
+    public string? RowColor { get; set; }
+
+    public DateOnly BusinessDate { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? AddedByUserId { get; set; }
+
+    public ICollection<InstallmentPayment> Payments { get; set; } = new List<InstallmentPayment>();
+    public ICollection<BookingStatusChange> StatusHistory { get; set; } = new List<BookingStatusChange>();
+}
+
+public class BookingStatusChange
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BookingId { get; set; }
+    public Booking? Booking { get; set; }
+    public TraineeStatus FromStatus { get; set; }
+    public TraineeStatus ToStatus { get; set; }
+    public string? Reason { get; set; }
+    public string? Stance { get; set; }
+    public Guid? ChangedByUserId { get; set; }
+    public DateTimeOffset ChangedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class InstallmentPayment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? BookingId { get; set; }
+    public Booking? Booking { get; set; }
+    public string TraineeName { get; set; } = "";
+    public string? Phone { get; set; }
+    public string? CourseName { get; set; }
+    public Guid? TransferMethodId { get; set; }
+    public string? TransferMethodName { get; set; }
+    public decimal Amount { get; set; }
+    public Currency Currency { get; set; }
+    public DateOnly PaidOn { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? ByUserId { get; set; }
+    public string? Note { get; set; }
+}
+
+public class Expense
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Type { get; set; } = "";
+    public string? Description { get; set; }
+    public decimal Amount { get; set; }
+    public Currency Currency { get; set; }
+    public Guid? TransferMethodId { get; set; }
+    public string AccountName { get; set; } = "";
+    public DateOnly Date { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? ByUserId { get; set; }
+}
+
+/// <summary>Manually-entered actual wallet/bank balance for a day, used by the daily-closing reconciliation.</summary>
+public class DailyActualBalance
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateOnly Date { get; set; }
+    public string MethodName { get; set; } = "";
+    public decimal Amount { get; set; }
+}
+
+/// <summary>Generic key/value app setting (e.g. "branding" → JSON blob), so the browser stores nothing but the token.</summary>
+public class Setting
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class DeleteRequest
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string EntityKind { get; set; } = "booking";
+    public Guid TargetId { get; set; }
+    public string TraineeName { get; set; } = "";
+    public string? CourseName { get; set; }
+    public string Reason { get; set; } = "";
+    public Guid? RequestedByUserId { get; set; }
+    public string Status { get; set; } = "pending";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? DecidedByUserId { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+}

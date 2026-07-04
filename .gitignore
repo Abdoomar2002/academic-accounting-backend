@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+publish/
+
+# never commit production secrets (DB password, JWT signing key)
+appsettings.Production.json
+
+# local deployment profiles (hosting endpoints/usernames)
+**/Properties/PublishProfiles/

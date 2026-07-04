@@ -1,0 +1,62 @@
+using System.Security.Claims;
+using AcademyApi.Common;
+using AcademyApi.Domain;
+using AcademyApi.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace AcademyApi.Features.Trainees;
+
+internal static class TraineeQuery
+{
+    /// <summary>Loads the lookup maps the DTO needs (creator full-name, refund-method name) once per request.</summary>
+    public static async Task<(Dictionary<Guid, string> users, Dictionary<Guid, string> methods)> LookupsAsync(AcademyDbContext db)
+    {
+        var users = await db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName);
+        var methods = await db.TransferMethods.ToDictionaryAsync(m => m.Id, m => m.Name);
+        return (users, methods);
+    }
+
+    public static TraineeDto ToDto(Booking b, Dictionary<Guid, string> users, Dictionary<Guid, string> methods) =>
+        b.ToDto(
+            b.AddedByUserId is { } uid && users.TryGetValue(uid, out var n) ? n : null,
+            b.RefundMethodId is { } rid && methods.TryGetValue(rid, out var m) ? m : null);
+}
+
+public class ListTraineesEndpoint : IEndpoint
+{
+    public void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/api/trainees", async (AcademyDbContext db, ClaimsPrincipal me, string? status, string? search) =>
+        {
+            var q = db.Bookings.Include(b => b.Course).Include(b => b.Group).Include(b => b.TransferMethod).AsQueryable();
+            // Customer-service staff only ever see their own bookings (visibility enforced server-side).
+            if (me.IsInRole(nameof(Role.Cs)) && me.Id() is { } meId)
+                q = q.Where(b => b.AddedByUserId == meId);
+            // status=all returns every booking; a specific status filters; default = Active only.
+            if (!string.IsNullOrWhiteSpace(status) && status.Equals("all", StringComparison.OrdinalIgnoreCase))
+            {
+                // no status filter
+            }
+            else if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<TraineeStatus>(status, true, out var s))
+                q = q.Where(b => b.Status == s);
+            else
+                q = q.Where(b => b.Status == TraineeStatus.Active);
+            if (!string.IsNullOrWhiteSpace(search))
+                q = q.Where(b => b.Name.Contains(search) || b.Phone1.Contains(search) || b.Course!.Name.Contains(search));
+            var list = await q.OrderByDescending(b => b.CreatedAt).ToListAsync();
+            var (users, methods) = await TraineeQuery.LookupsAsync(db);
+            return Results.Ok(list.Select(b => TraineeQuery.ToDto(b, users, methods)));
+        }).RequireAnyUser().WithTags("Trainees");
+}
+
+public class GetTraineeEndpoint : IEndpoint
+{
+    public void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/api/trainees/{id:guid}", async (Guid id, AcademyDbContext db) =>
+        {
+            var b = await db.Bookings.Include(x => x.Course).Include(x => x.Group).Include(x => x.TransferMethod)
+                .FirstOrDefaultAsync(x => x.Id == id);
+            if (b is null) return Results.NotFound();
+            var (users, methods) = await TraineeQuery.LookupsAsync(db);
+            return Results.Ok(TraineeQuery.ToDto(b, users, methods));
+        }).RequireAnyUser().WithTags("Trainees");
+}
