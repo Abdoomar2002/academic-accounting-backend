@@ -45,11 +45,12 @@ public class MoneyCycleTests : IntegrationTestBase
 
         var before = await ClosingAsync(c);
 
-        // full payer pays 5000 today, then withdraws with a full (default) refund today
-        var t = (await (await c.RegisterTraineeAsync(course, group, total: 5000, paid: 5000))
+        // full payer pays 5000 today, then withdraws with an explicit full refund today
+        var method = await c.FirstTransferMethodAsync();
+        var t = (await (await c.RegisterTraineeAsync(course, group, total: 5000, paid: 5000, transferMethodId: method.Id))
             .Content.ReadFromJsonAsync<TraineeDto>())!;
         (await c.PostAsJsonAsync($"/api/trainees/{t.Id}/withdraw",
-            new { stance = "انسحب", refundAmount = (decimal?)null, refundMethodId = (Guid?)null })).EnsureSuccessStatusCode();
+            new { stance = "انسحب", refundAmount = 5000m, refundMethodId = (Guid?)method.Id })).EnsureSuccessStatusCode();
 
         var after = await ClosingAsync(c);
 

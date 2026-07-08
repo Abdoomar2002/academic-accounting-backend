@@ -99,13 +99,29 @@ public class TraineeLifecycleTests : IntegrationTestBase
     public async Task Withdraw_records_refund_and_marks_withdrawn()
     {
         var (c, course, group) = await SetupAsync();
+        var method = await c.FirstTransferMethodAsync();
+        var t = await ReadAsync(await c.RegisterTraineeAsync(course, group, 5000, 3000, "15 يوليو"));
+        (await c.PostAsJsonAsync($"/api/trainees/{t.Id}/withdraw",
+            new { stance = "انسحب", refundAmount = 3000m, refundMethodId = (Guid?)method.Id })).EnsureSuccessStatusCode();
+
+        var got = (await c.GetFromJsonAsync<TraineeDto>($"/api/trainees/{t.Id}"))!;
+        Assert.Equal("Withdrawn", got.Status);
+        Assert.Equal(3000m, got.RefundAmount);
+    }
+
+    [Fact]
+    public async Task Withdraw_without_refund_amount_means_no_refund()
+    {
+        // Contract with the frontend: it always sends an explicit number (0 = no refund).
+        // A missing value must NOT silently become a full refund — that would fabricate an outflow.
+        var (c, course, group) = await SetupAsync();
         var t = await ReadAsync(await c.RegisterTraineeAsync(course, group, 5000, 3000, "15 يوليو"));
         (await c.PostAsJsonAsync($"/api/trainees/{t.Id}/withdraw",
             new { stance = "انسحب", refundAmount = (decimal?)null, refundMethodId = (Guid?)null })).EnsureSuccessStatusCode();
 
         var got = (await c.GetFromJsonAsync<TraineeDto>($"/api/trainees/{t.Id}"))!;
         Assert.Equal("Withdrawn", got.Status);
-        Assert.Equal(3000m, got.RefundAmount); // default refund = amount paid
+        Assert.Equal(0m, got.RefundAmount);
     }
 
     [Fact]

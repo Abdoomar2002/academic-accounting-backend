@@ -2,7 +2,9 @@ using System.Text;
 using AcademyApi.Common;
 using AcademyApi.Infrastructure.Auth;
 using AcademyApi.Infrastructure.Persistence;
+using AcademyApi.Infrastructure.Realtime;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -43,8 +45,23 @@ try
                 ValidAudience = jwt.Audience,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
             };
+            // SignalR's browser transports (WebSockets/SSE) cannot send an Authorization header,
+            // so the JWT arrives as ?access_token=… — accept it for hub paths only.
+            o.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = ctx =>
+                {
+                    var accessToken = ctx.Request.Query["access_token"];
+                    if (!string.IsNullOrEmpty(accessToken) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                        ctx.Token = accessToken;
+                    return Task.CompletedTask;
+                },
+            };
         });
     builder.Services.AddAuthorization();
+
+    // ── Realtime (SignalR) ──
+    builder.Services.AddSignalR();
 
     // ── CORS (Angular app) ──
     // Auth is via bearer tokens (no cookies), so allowing any origin is safe and avoids the app
@@ -53,7 +70,8 @@ try
     builder.Services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
         .SetIsOriginAllowed(_ => true)
         .AllowAnyHeader()
-        .AllowAnyMethod()));
+        .AllowAnyMethod()
+        .AllowCredentials())); // required by the SignalR browser client's negotiate request
 
     // ── Swagger (with bearer auth) ──
     builder.Services.AddEndpointsApiExplorer();
@@ -110,6 +128,45 @@ try
     app.UseAuthentication();
     app.UseAuthorization();
 
+    // ── Realtime change broadcast ──
+    // After ANY successful mutating /api request, notify every connected dashboard which area
+    // changed. The topic is the first path segment after /api ("trainees", "expenses", "groups",
+    // "installments", "financials", …) so new endpoints are covered automatically — no per-feature
+    // wiring, and a failed request (4xx/5xx) broadcasts nothing.
+    app.Use(async (context, next) =>
+    {
+        await next();
+
+        var method = context.Request.Method;
+        var isMutation = HttpMethods.IsPost(method) || HttpMethods.IsPut(method)
+                         || HttpMethods.IsDelete(method) || HttpMethods.IsPatch(method);
+        if (!isMutation || context.Response.StatusCode >= 300) return;
+        if (!context.Request.Path.StartsWithSegments("/api", out var rest)) return;
+
+        var segments = rest.Value?.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        if (segments.Length == 0) return;
+        var topic = segments[0];
+        if (topic == "auth") return; // logins are not data changes
+
+        // Action: a trailing verb segment when present (…/{id}/withdraw, …/approve), else the HTTP verb.
+        // Lets clients say WHAT happened ("سحب متدرباً") instead of a generic "something changed".
+        var action = HttpMethods.IsPost(method) ? "create" : HttpMethods.IsDelete(method) ? "delete" : "update";
+        var last = segments[^1];
+        if (segments.Length > 1 && !Guid.TryParse(last, out _)) action = last;
+
+        try
+        {
+            var hub = context.RequestServices.GetRequiredService<IHubContext<AcademyHub>>();
+            // Actor identity lets clients skip self-notifications and credit the change to a person.
+            await hub.Clients.All.SendAsync("dataChanged", topic, action,
+                context.User.Id()?.ToString() ?? "", context.User.FullName());
+        }
+        catch
+        {
+            // a broadcast failure must never fail the request that already succeeded
+        }
+    });
+
     app.MapGet("/", () => Results.Redirect("/swagger"));
 
     // Lightweight diagnostics so deployment problems can be read from the live URL (remove once stable).
@@ -123,6 +180,7 @@ try
     }));
 
     app.MapFeatureEndpoints();
+    app.MapHub<AcademyHub>("/hubs/academy").RequireAuthorization();
 
     app.Run();
 }

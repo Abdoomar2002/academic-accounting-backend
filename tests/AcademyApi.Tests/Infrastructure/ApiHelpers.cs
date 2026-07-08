@@ -13,9 +13,13 @@ public static class ApiHelpers
     public static async Task<Guid> FirstGroupIdAsync(this HttpClient c)
         => (await c.GetFromJsonAsync<List<GroupBrief>>("/api/groups"))!.First().Id;
 
+    public static async Task<TransferMethodDto> FirstTransferMethodAsync(this HttpClient c)
+        => (await c.GetFromJsonAsync<List<TransferMethodDto>>("/api/transfer-methods"))!.First();
+
     public static Task<HttpResponseMessage> RegisterTraineeAsync(
         this HttpClient c, Guid courseId, Guid? groupId, decimal total, decimal paid,
-        string? due = null, string phone = "01000000001", string name = "متدرب اختبار")
+        string? due = null, string phone = "01000000001", string name = "متدرب اختبار",
+        Guid? transferMethodId = null)
         => c.PostAsJsonAsync("/api/trainees", new
         {
             name,
@@ -23,7 +27,7 @@ public static class ApiHelpers
             phone2 = (string?)null,
             courseId,
             groupId,
-            transferMethodId = (Guid?)null,
+            transferMethodId,
             currency = 0, // Egp
             totalPrice = total,
             paidAmount = paid,
