@@ -10,12 +10,14 @@ public static class IncentiveRules
         (20m, 10), (30m, 15), (40m, 20), (50m, 25), (70m, 40), (80m, 60), (100m, 100), (120m, 120), (209.5m, 150),
     };
 
+    // Counts are decimal: with percentage splits a user can own e.g. 0.5 of a booking.
+
     /// <summary>Highest bonus % whose target the count has reached (0 if none).</summary>
-    public static int AchievedBonus(int count) =>
+    public static int AchievedBonus(decimal count) =>
         Tiers.Where(t => count >= t.Target).Select(t => t.Bonus).DefaultIfEmpty(0).Max();
 
     /// <summary>Highest tier target the count has reached (null if none).</summary>
-    public static decimal? AchievedTarget(int count)
+    public static decimal? AchievedTarget(decimal count)
     {
         decimal? hit = null;
         foreach (var t in Tiers)
@@ -24,7 +26,7 @@ public static class IncentiveRules
     }
 
     /// <summary>The next tier above the current count (null if all reached).</summary>
-    public static (decimal Target, int Bonus)? NextTier(int count)
+    public static (decimal Target, int Bonus)? NextTier(decimal count)
     {
         foreach (var t in Tiers)
             if (t.Target > count) return t;

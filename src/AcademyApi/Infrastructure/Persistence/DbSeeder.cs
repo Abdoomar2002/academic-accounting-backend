@@ -9,6 +9,14 @@ public static class DbSeeder
 {
     public static async Task SeedAsync(AcademyDbContext db)
     {
+        // Certificate catalog: runs even on already-seeded databases so upgrading installs get the
+        // previous hard-coded certificate (350 EGP / 7 USD) as their first customizable entry.
+        if (!await db.CertificateTypes.AnyAsync())
+        {
+            db.CertificateTypes.Add(new CertificateType { Name = "الشهادة الدولية", FeeEgp = 350, FeeUsd = 7 });
+            await db.SaveChangesAsync();
+        }
+
         if (await db.Users.AnyAsync()) return;
 
         var admin = new AppUser

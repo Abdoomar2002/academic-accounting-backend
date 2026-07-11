@@ -10,13 +10,16 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupInstallment> GroupInstallments => Set<GroupInstallment>();
     public DbSet<TransferMethod> TransferMethods => Set<TransferMethod>();
+    public DbSet<CertificateType> CertificateTypes => Set<CertificateType>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<BookingStatusChange> BookingStatusChanges => Set<BookingStatusChange>();
+    public DbSet<BookingCsShare> BookingCsShares => Set<BookingCsShare>();
     public DbSet<InstallmentPayment> InstallmentPayments => Set<InstallmentPayment>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<DailyActualBalance> DailyActualBalances => Set<DailyActualBalance>();
     public DbSet<DeleteRequest> DeleteRequests => Set<DeleteRequest>();
     public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -38,6 +41,7 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
 
         b.Entity<Course>().HasIndex(x => x.Name).IsUnique();
         b.Entity<TransferMethod>().HasIndex(x => x.Name).IsUnique();
+        b.Entity<CertificateType>().HasIndex(x => x.Name).IsUnique();
 
         b.Entity<Group>()
             .HasMany(x => x.Installments)
@@ -50,14 +54,30 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
             e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.TransferMethod).WithMany().HasForeignKey(x => x.TransferMethodId).OnDelete(DeleteBehavior.SetNull);
+            // certificate name stays snapshotted on the booking even if the catalog entry is deleted
+            e.HasOne(x => x.CertificateType).WithMany().HasForeignKey(x => x.CertificateTypeId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Payments).WithOne(x => x.Booking).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.StatusHistory).WithOne(x => x.Booking!).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.CsShares).WithOne(x => x.Booking!).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.BusinessDate);
             e.HasIndex(x => x.Status);
         });
 
+        b.Entity<BookingCsShare>(e =>
+        {
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => new { x.BookingId, x.UserId }).IsUnique(); // one share per user per booking
+        });
+
         b.Entity<InstallmentPayment>().HasIndex(x => x.PaidOn);
         b.Entity<Expense>().HasIndex(x => x.Date);
+        b.Entity<AuditLog>(e =>
+        {
+            e.HasIndex(x => x.Timestamp);
+            e.HasIndex(x => x.Section);
+            e.HasIndex(x => x.Username);
+        });
         b.Entity<DailyActualBalance>().HasIndex(x => new { x.Date, x.MethodName }).IsUnique();
         b.Entity<Setting>().HasKey(x => x.Key);
     }

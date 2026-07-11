@@ -28,6 +28,19 @@ public class TransferMethod
     public PaymentCategory Category { get; set; }
 }
 
+/// <summary>
+/// An international certificate the academy offers (e.g. Cambridge, IBDL), with its default fee
+/// per currency. Managed by the admin; chosen per trainee at registration instead of the old
+/// single hard-coded certificate.
+/// </summary>
+public class CertificateType
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public decimal FeeEgp { get; set; }
+    public decimal FeeUsd { get; set; }
+}
+
 public class Group
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -74,6 +87,10 @@ public class Booking
     public string? DiscountReason { get; set; }
     public bool WantsCert { get; set; }
     public decimal CertFee { get; set; }
+    public Guid? CertificateTypeId { get; set; }
+    public CertificateType? CertificateType { get; set; }
+    /// <summary>Certificate name snapshot at registration time — survives later catalog renames/deletes.</summary>
+    public string? CertName { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal Remaining { get; set; }
 
@@ -101,6 +118,22 @@ public class Booking
 
     public ICollection<InstallmentPayment> Payments { get; set; } = new List<InstallmentPayment>();
     public ICollection<BookingStatusChange> StatusHistory { get; set; } = new List<BookingStatusChange>();
+    public ICollection<BookingCsShare> CsShares { get; set; } = new List<BookingCsShare>();
+}
+
+/// <summary>
+/// A customer-service user's stake in a booking. A booking can be split between several CS users
+/// (e.g. 50/50 or 70/30); the percentages always total 100. Drives per-user dashboard visibility
+/// and the incentive attribution.
+/// </summary>
+public class BookingCsShare
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BookingId { get; set; }
+    public Booking? Booking { get; set; }
+    public Guid UserId { get; set; }
+    public AppUser? User { get; set; }
+    public decimal Percent { get; set; }
 }
 
 public class BookingStatusChange
@@ -163,6 +196,34 @@ public class Setting
     public string Key { get; set; } = "";
     public string Value { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// Developer-facing audit trail: one row per mutating API request (who did what, when, with
+/// which payload, and how it ended). Deliberately has NO UI — query the table directly.
+/// </summary>
+public class AuditLog
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UserId { get; set; }
+    public string Username { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string Role { get; set; } = "";
+    public string Method { get; set; } = "";
+    public string Path { get; set; } = "";
+    /// <summary>Feature area = first /api path segment ("trainees", "expenses", …).</summary>
+    public string Section { get; set; } = "";
+    /// <summary>Verb: create / update / delete or the specific sub-action (withdraw, postpone, approve…).</summary>
+    public string Action { get; set; } = "";
+    public int StatusCode { get; set; }
+    public long DurationMs { get; set; }
+    /// <summary>One-line human summary: "الإداري (Manager) withdraw trainees → 200".</summary>
+    public string Description { get; set; } = "";
+    /// <summary>Request body JSON (passwords redacted, truncated). Login bodies are never captured.</summary>
+    public string? Payload { get; set; }
+    public string? Error { get; set; }
+    public string? IpAddress { get; set; }
 }
 
 public class DeleteRequest

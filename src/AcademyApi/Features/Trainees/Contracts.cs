@@ -36,15 +36,21 @@ public record TraineeDto(
     string? AddedByName,
     decimal? RefundAmount,
     string? RefundMethodName,
-    string? WithdrawStance);
+    string? WithdrawStance,
+    Guid? CertificateTypeId,
+    string? CertName,
+    List<CsShareDto> CsShares);
 
 public static class TraineeMapping
 {
-    public static TraineeDto ToDto(this Booking b, string? addedByName = null, string? refundMethodName = null) => new(
+    public static TraineeDto ToDto(this Booking b, string? addedByName = null, string? refundMethodName = null,
+        IReadOnlyDictionary<Guid, string>? userNames = null) => new(
         b.Id, b.Name, b.Phone1, b.Phone2, b.CourseId, b.Course?.Name ?? "", b.GroupId, b.Group?.Name,
         b.PayType.ToString(), b.Currency.ToString(), b.TotalPrice, b.OriginalPrice, b.DiscountPct, b.DiscountReason,
         b.WantsCert, b.CertFee, b.PaidAmount, b.Remaining, b.InstallmentDueDate, b.Status.ToString(), b.StatusNote,
         b.TransferMethodId, b.TransferMethod?.Name, b.MarketerName, b.CsName, b.Notes, b.RowColor,
         b.BusinessDate.ToString("yyyy-MM-dd"), b.CreatedAt.ToString("yyyy-MM-dd'T'HH:mm:ss"),
-        b.AddedByUserId, addedByName, b.RefundAmount, refundMethodName, b.WithdrawStance);
+        b.AddedByUserId, addedByName, b.RefundAmount, refundMethodName, b.WithdrawStance,
+        b.CertificateTypeId, b.CertName,
+        CsShareLogic.ToDtos(b.CsShares, userNames ?? new Dictionary<Guid, string>()));
 }

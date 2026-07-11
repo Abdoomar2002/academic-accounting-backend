@@ -27,6 +27,22 @@ public class ListUsersEndpoint : IEndpoint
             .RequireAdmin().WithTags("Users");
 }
 
+public record AssignableUserDto(Guid Id, string FullName, string Role);
+
+/// <summary>
+/// Minimal user directory (id + name + role only) available to every signed-in user, so the
+/// registration form can offer colleagues for the CS percentage split. The full user list
+/// (with phones/usernames) stays admin-only above.
+/// </summary>
+public class ListAssignableUsersEndpoint : IEndpoint
+{
+    public void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/api/users/assignable", async (AcademyDbContext db) =>
+                Results.Ok(await db.Users.OrderBy(u => u.FullName)
+                    .Select(u => new AssignableUserDto(u.Id, u.FullName, u.Role.ToString())).ToListAsync()))
+            .RequireAnyUser().WithTags("Users");
+}
+
 public class CreateUserEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>

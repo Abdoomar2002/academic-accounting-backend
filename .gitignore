@@ -9,3 +9,6 @@ appsettings.Production.json
 
 # local deployment profiles (hosting endpoints/usernames)
 **/Properties/PublishProfiles/
+
+# runtime request/error logs (per-section daily files)
+logs/

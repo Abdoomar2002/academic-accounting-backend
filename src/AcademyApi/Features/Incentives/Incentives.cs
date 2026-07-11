@@ -12,7 +12,7 @@ public record UserIncentiveDto(
     string Username,
     string FullName,
     string Role,
-    int BookingCount,
+    decimal BookingCount, // decimal: percentage splits give fractional booking credit (e.g. 0.5)
     decimal TotalCollected,
     decimal BaseSalary,
     decimal? AchievedTarget,
@@ -29,18 +29,32 @@ internal static class IncentiveCompute
     public static async Task<List<UserIncentiveDto>> LeaderboardAsync(AcademyDbContext db)
     {
         var users = await db.Users.ToListAsync();
-        // bind each booking to the user who created it; withdrawn (refunded) bookings earn no credit
-        var byUser = await db.Bookings
-            .Where(b => b.Status != TraineeStatus.Withdrawn && b.AddedByUserId != null)
-            .GroupBy(b => b.AddedByUserId!.Value)
-            .Select(g => new { UserId = g.Key, Count = g.Count(), Collected = g.Sum(b => b.PaidAmount) })
+        var map = new Dictionary<Guid, (decimal Count, decimal Collected)>();
+        void Credit(Guid userId, decimal weight, decimal paid)
+        {
+            var cur = map.TryGetValue(userId, out var v) ? v : (0m, 0m);
+            map[userId] = (cur.Item1 + weight, cur.Item2 + paid * weight);
+        }
+
+        // A booking's credit is split between its CS shares by percentage (50/50, 70/30, …);
+        // withdrawn (refunded) bookings earn no credit.
+        var shared = await db.BookingCsShares
+            .Where(s => s.Booking!.Status != TraineeStatus.Withdrawn)
+            .Select(s => new { s.UserId, s.Percent, s.Booking!.PaidAmount })
             .ToListAsync();
-        var map = byUser.ToDictionary(x => x.UserId, x => (x.Count, x.Collected));
+        foreach (var s in shared) Credit(s.UserId, s.Percent / 100m, s.PaidAmount);
+
+        // Legacy bookings registered before splits existed still credit their creator in full.
+        var legacy = await db.Bookings
+            .Where(b => b.Status != TraineeStatus.Withdrawn && b.AddedByUserId != null && !b.CsShares.Any())
+            .Select(b => new { UserId = b.AddedByUserId!.Value, b.PaidAmount })
+            .ToListAsync();
+        foreach (var b in legacy) Credit(b.UserId, 1m, b.PaidAmount);
 
         var rows = users
             .Select(u =>
             {
-                var (count, collected) = map.TryGetValue(u.Id, out var v) ? v : (0, 0m);
+                var (count, collected) = map.TryGetValue(u.Id, out var v) ? v : (0m, 0m);
                 return Build(u, count, collected);
             })
             .OrderByDescending(r => r.BookingCount)
@@ -50,7 +64,7 @@ internal static class IncentiveCompute
         return rows.Select((r, i) => r with { Rank = i + 1 }).ToList();
     }
 
-    public static UserIncentiveDto Build(AppUser u, int count, decimal collected)
+    public static UserIncentiveDto Build(AppUser u, decimal count, decimal collected)
     {
         var baseSalary = count * IncentiveRules.BookingFee;
         var bonusPct = IncentiveRules.AchievedBonus(count);

@@ -19,7 +19,8 @@ internal static class TraineeQuery
     public static TraineeDto ToDto(Booking b, Dictionary<Guid, string> users, Dictionary<Guid, string> methods) =>
         b.ToDto(
             b.AddedByUserId is { } uid && users.TryGetValue(uid, out var n) ? n : null,
-            b.RefundMethodId is { } rid && methods.TryGetValue(rid, out var m) ? m : null);
+            b.RefundMethodId is { } rid && methods.TryGetValue(rid, out var m) ? m : null,
+            users);
 }
 
 public class ListTraineesEndpoint : IEndpoint
@@ -27,10 +28,12 @@ public class ListTraineesEndpoint : IEndpoint
     public void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/api/trainees", async (AcademyDbContext db, ClaimsPrincipal me, string? status, string? search) =>
         {
-            var q = db.Bookings.Include(b => b.Course).Include(b => b.Group).Include(b => b.TransferMethod).AsQueryable();
-            // Customer-service staff only ever see their own bookings (visibility enforced server-side).
+            var q = db.Bookings.Include(b => b.Course).Include(b => b.Group).Include(b => b.TransferMethod)
+                .Include(b => b.CsShares).AsQueryable();
+            // Customer-service staff see the bookings they created OR hold a share in
+            // (visibility enforced server-side; managers/admin/ceo see everything).
             if (me.IsInRole(nameof(Role.Cs)) && me.Id() is { } meId)
-                q = q.Where(b => b.AddedByUserId == meId);
+                q = q.Where(b => b.AddedByUserId == meId || b.CsShares.Any(s => s.UserId == meId));
             // status=all returns every booking; a specific status filters; default = Active only.
             if (!string.IsNullOrWhiteSpace(status) && status.Equals("all", StringComparison.OrdinalIgnoreCase))
             {
@@ -54,6 +57,7 @@ public class GetTraineeEndpoint : IEndpoint
         app.MapGet("/api/trainees/{id:guid}", async (Guid id, AcademyDbContext db) =>
         {
             var b = await db.Bookings.Include(x => x.Course).Include(x => x.Group).Include(x => x.TransferMethod)
+                .Include(x => x.CsShares)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (b is null) return Results.NotFound();
             var (users, methods) = await TraineeQuery.LookupsAsync(db);

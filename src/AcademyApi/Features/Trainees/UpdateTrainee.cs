@@ -24,21 +24,52 @@ public record UpdateTraineeRequest(
     string? DiscountReason,
     bool? WantsCert,
     decimal? CertFee,
+    Guid? CertificateTypeId,
     decimal? PaidAmount,
     string? InstallmentDueDate,
     string? MarketerName,
     string? CsName,
     string? Notes,
     string? RowColor,
-    Guid? AddedByUserId);
+    Guid? AddedByUserId,
+    List<CsShareInput>? CsShares);
 
 public class UpdateTraineeEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
         app.MapPut("/api/trainees/{id:guid}", async (Guid id, UpdateTraineeRequest req, AcademyDbContext db) =>
         {
-            var b = await db.Bookings.FindAsync(id);
+            var b = await db.Bookings.Include(x => x.CsShares).FirstOrDefaultAsync(x => x.Id == id);
             if (b is null) return Results.NotFound();
+
+            // Replace the CS split when one is sent (validated to total 100%); null/empty = untouched.
+            // Merged in place (update / remove / add) rather than delete-all + reinsert, so the same
+            // user keeps their row and the (BookingId, UserId) unique index never churns.
+            if (req.CsShares is { Count: > 0 })
+            {
+                var (shares, shareError) = await CsShareLogic.BuildAsync(db, req.CsShares, null);
+                if (shareError is not null) return Results.BadRequest(new { error = shareError });
+
+                var stale = b.CsShares.Where(e => shares!.All(s => s.UserId != e.UserId)).ToList();
+                foreach (var e in stale) b.CsShares.Remove(e);
+                foreach (var s in shares!)
+                {
+                    var current = b.CsShares.FirstOrDefault(e => e.UserId == s.UserId);
+                    if (current is not null)
+                    {
+                        current.Percent = s.Percent;
+                    }
+                    else
+                    {
+                        // db.Add (not a plain collection add): Guid PKs are "generated on add", so an
+                        // entity with a pre-set id discovered only via the navigation would be inferred
+                        // as Modified and produce a phantom UPDATE. EF's fixup links it to b.CsShares.
+                        db.BookingCsShares.Add(new BookingCsShare { BookingId = b.Id, UserId = s.UserId, Percent = s.Percent });
+                    }
+                }
+                var names = await db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName);
+                b.CsName = CsShareLogic.DisplayName(shares!, names);
+            }
 
             if (req.CourseId is { } cid)
             {
@@ -54,10 +85,38 @@ public class UpdateTraineeEndpoint : IEndpoint
             if (req.OriginalPrice is { } op) b.OriginalPrice = op;
             if (req.DiscountPct is { } dp) b.DiscountPct = dp;
             if (req.DiscountReason is not null) b.DiscountReason = req.DiscountReason;
-            if (req.WantsCert is { } wc) b.WantsCert = wc;
+            if (req.WantsCert is { } wc)
+            {
+                b.WantsCert = wc;
+                if (!wc)
+                {
+                    // certificate removed — clear the choice so it doesn't linger on the record
+                    b.CertificateTypeId = null;
+                    b.CertName = null;
+                }
+            }
             if (req.CertFee is { } cf) b.CertFee = cf;
+            if (req.CertificateTypeId is not null)
+            {
+                if (req.CertificateTypeId == Guid.Empty)
+                {
+                    b.CertificateTypeId = null;
+                    b.CertName = null;
+                    b.WantsCert = false;
+                }
+                else
+                {
+                    var cert = await db.CertificateTypes.FindAsync(req.CertificateTypeId);
+                    if (cert is null) return Results.BadRequest(new { error = "الشهادة الدولية المختارة غير موجودة" });
+                    b.CertificateTypeId = cert.Id;
+                    b.CertName = cert.Name;
+                    b.WantsCert = true;
+                }
+            }
             if (req.MarketerName is not null && !string.IsNullOrWhiteSpace(req.MarketerName)) b.MarketerName = req.MarketerName.Trim();
-            if (req.CsName is not null) b.CsName = req.CsName;
+            // CsName is derived from the CS split when one exists — never overwrite it with free text
+            if (req.CsName is not null && req.CsShares is not { Count: > 0 } && b.CsShares.Count == 0)
+                b.CsName = req.CsName;
             if (req.Notes is not null) b.Notes = req.Notes;
             if (req.RowColor is not null) b.RowColor = string.IsNullOrWhiteSpace(req.RowColor) ? null : req.RowColor;
             if (req.AddedByUserId is not null) b.AddedByUserId = req.AddedByUserId == Guid.Empty ? null : req.AddedByUserId;

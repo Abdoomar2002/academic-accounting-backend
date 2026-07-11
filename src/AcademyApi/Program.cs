@@ -1,6 +1,7 @@
 using System.Text;
 using AcademyApi.Common;
 using AcademyApi.Infrastructure.Auth;
+using AcademyApi.Infrastructure.Logging;
 using AcademyApi.Infrastructure.Persistence;
 using AcademyApi.Infrastructure.Realtime;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -62,6 +63,9 @@ try
 
     // ── Realtime (SignalR) ──
     builder.Services.AddSignalR();
+
+    // ── Logging + audit (per-section daily files & the AuditLogs table) ──
+    builder.Services.AddSingleton<SectionFileLogger>();
 
     // ── CORS (Angular app) ──
     // Auth is via bearer tokens (no cookies), so allowing any origin is safe and avoids the app
@@ -127,6 +131,10 @@ try
     app.UseCors(CorsPolicy);
     app.UseAuthentication();
     app.UseAuthorization();
+
+    // ── Request logging + audit trail (files per section per day + AuditLogs rows) ──
+    // After auth so the actor's name/role are available; before the endpoints so it wraps them.
+    app.UseMiddleware<RequestAuditMiddleware>();
 
     // ── Realtime change broadcast ──
     // After ANY successful mutating /api request, notify every connected dashboard which area

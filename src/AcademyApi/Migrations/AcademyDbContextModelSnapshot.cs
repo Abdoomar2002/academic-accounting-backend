@@ -59,6 +59,76 @@ namespace AcademyApi.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("AcademyApi.Domain.AuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IpAddress")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Payload")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Section");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("Username");
+
+                    b.ToTable("AuditLogs");
+                });
+
             modelBuilder.Entity("AcademyApi.Domain.Booking", b =>
                 {
                     b.Property<Guid>("Id")
@@ -74,6 +144,12 @@ namespace AcademyApi.Migrations
                     b.Property<decimal>("CertFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CertName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("CertificateTypeId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("CourseId")
                         .HasColumnType("uniqueidentifier");
@@ -165,6 +241,8 @@ namespace AcademyApi.Migrations
 
                     b.HasIndex("BusinessDate");
 
+                    b.HasIndex("CertificateTypeId");
+
                     b.HasIndex("CourseId");
 
                     b.HasIndex("GroupId");
@@ -174,6 +252,32 @@ namespace AcademyApi.Migrations
                     b.HasIndex("TransferMethodId");
 
                     b.ToTable("Bookings");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.BookingCsShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Percent")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("BookingId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("BookingCsShares");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.BookingStatusChange", b =>
@@ -208,6 +312,32 @@ namespace AcademyApi.Migrations
                     b.HasIndex("BookingId");
 
                     b.ToTable("BookingStatusChanges");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CertificateType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("FeeEgp")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("FeeUsd")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("CertificateTypes");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.Course", b =>
@@ -505,6 +635,11 @@ namespace AcademyApi.Migrations
 
             modelBuilder.Entity("AcademyApi.Domain.Booking", b =>
                 {
+                    b.HasOne("AcademyApi.Domain.CertificateType", "CertificateType")
+                        .WithMany()
+                        .HasForeignKey("CertificateTypeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AcademyApi.Domain.Course", "Course")
                         .WithMany()
                         .HasForeignKey("CourseId")
@@ -521,11 +656,32 @@ namespace AcademyApi.Migrations
                         .HasForeignKey("TransferMethodId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.Navigation("CertificateType");
+
                     b.Navigation("Course");
 
                     b.Navigation("Group");
 
                     b.Navigation("TransferMethod");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.BookingCsShare", b =>
+                {
+                    b.HasOne("AcademyApi.Domain.Booking", "Booking")
+                        .WithMany("CsShares")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AcademyApi.Domain.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.BookingStatusChange", b =>
@@ -573,6 +729,8 @@ namespace AcademyApi.Migrations
 
             modelBuilder.Entity("AcademyApi.Domain.Booking", b =>
                 {
+                    b.Navigation("CsShares");
+
                     b.Navigation("Payments");
 
                     b.Navigation("StatusHistory");

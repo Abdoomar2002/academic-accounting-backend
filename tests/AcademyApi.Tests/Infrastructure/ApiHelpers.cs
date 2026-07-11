@@ -19,9 +19,11 @@ public static class ApiHelpers
     public static Task<HttpResponseMessage> RegisterTraineeAsync(
         this HttpClient c, Guid courseId, Guid? groupId, decimal total, decimal paid,
         string? due = null, string phone = "01000000001", string name = "متدرب اختبار",
-        Guid? transferMethodId = null)
+        Guid? transferMethodId = null, Guid? certificateTypeId = null, decimal certFee = 0m,
+        object? csShares = null)
         => c.PostAsJsonAsync("/api/trainees", new
         {
+            csShares,
             name,
             phone1 = phone,
             phone2 = (string?)null,
@@ -32,8 +34,9 @@ public static class ApiHelpers
             totalPrice = total,
             paidAmount = paid,
             discountPct = 0,
-            wantsCert = false,
-            certFee = 0m,
+            wantsCert = certificateTypeId is not null,
+            certFee,
+            certificateTypeId,
             marketerName = "منى",
             csName = (string?)null,
             notes = (string?)null,
