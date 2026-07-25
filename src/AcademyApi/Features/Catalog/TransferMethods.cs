@@ -28,7 +28,9 @@ public class CreateTransferMethodEndpoint : IEndpoint
             db.TransferMethods.Add(t);
             await db.SaveChangesAsync();
             return Results.Created($"/api/transfer-methods/{t.Id}", new TransferMethodDto(t.Id, t.Name, t.Type, t.Category.ToString()));
-        }).RequireManager().WithTags("Catalog");
+            // Admin-level: payment accounts are the backbone of the financial reconciliation, and the
+            // only screen that manages them (لوحة الإدارة) is already admin-only — the API must agree.
+        }).RequireAdmin().WithTags("Catalog");
 }
 
 public class UpdateTransferMethodEndpoint : IEndpoint
@@ -43,7 +45,7 @@ public class UpdateTransferMethodEndpoint : IEndpoint
             t.Category = req.Category;
             await db.SaveChangesAsync();
             return Results.Ok(new TransferMethodDto(t.Id, t.Name, t.Type, t.Category.ToString()));
-        }).RequireManager().WithTags("Catalog");
+        }).RequireAdmin().WithTags("Catalog");
 }
 
 public class DeleteTransferMethodEndpoint : IEndpoint

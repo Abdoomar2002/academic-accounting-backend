@@ -43,17 +43,34 @@ public class AuthorizationTests : IntegrationTestBase
     public async Task ListExpenses_is_admin_only(string role, bool allowed) =>
         AssertAccess(await (await ClientAsAsync(role)).GetAsync("/api/expenses"), allowed);
 
-    // ── manager / admin / ceo ──
+    // Courses carry the official prices and are managed only from the admin-only لوحة الإدارة,
+    // so the API must be admin-level too (a manager must not create them via the API or an import).
     [Theory]
     [InlineData("admin", true)]
     [InlineData("ceo", true)]
-    [InlineData("manager", true)]
+    [InlineData("manager", false)]
     [InlineData("marketing", false)]
     [InlineData("cs", false)]
-    public async Task CreateCourse_is_manager_plus(string role, bool allowed)
+    public async Task CreateCourse_is_admin_only(string role, bool allowed)
     {
         var client = await ClientAsAsync(role);
         var res = await client.PostAsJsonAsync("/api/courses", new { name = $"c-{role}-{Guid.NewGuid():N}", priceEgp = 1000, priceUsd = 50 });
+        AssertAccess(res, allowed);
+    }
+
+    // Payment accounts drive the whole financial reconciliation — admin-level, and never
+    // creatable as a side effect of a spreadsheet import.
+    [Theory]
+    [InlineData("admin", true)]
+    [InlineData("ceo", true)]
+    [InlineData("manager", false)]
+    [InlineData("marketing", false)]
+    [InlineData("cs", false)]
+    public async Task CreateTransferMethod_is_admin_only(string role, bool allowed)
+    {
+        var client = await ClientAsAsync(role);
+        var res = await client.PostAsJsonAsync("/api/transfer-methods",
+            new { name = $"m-{role}-{Guid.NewGuid():N}", type = "كاش", category = 2 });
         AssertAccess(res, allowed);
     }
 

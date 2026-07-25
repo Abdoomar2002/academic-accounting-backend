@@ -28,7 +28,8 @@ public class CreateCourseEndpoint : IEndpoint
             db.Courses.Add(c);
             await db.SaveChangesAsync();
             return Results.Created($"/api/courses/{c.Id}", new CourseDto(c.Id, c.Name, c.PriceEgp, c.PriceUsd));
-        }).RequireManager().WithTags("Catalog");
+            // Admin-level: courses carry the official prices and are managed only from لوحة الإدارة.
+        }).RequireAdmin().WithTags("Catalog");
 }
 
 public class UpdateCourseEndpoint : IEndpoint
@@ -43,7 +44,7 @@ public class UpdateCourseEndpoint : IEndpoint
             c.PriceUsd = req.PriceUsd;
             await db.SaveChangesAsync();
             return Results.Ok(new CourseDto(c.Id, c.Name, c.PriceEgp, c.PriceUsd));
-        }).RequireManager().WithTags("Catalog");
+        }).RequireAdmin().WithTags("Catalog");
 }
 
 public class DeleteCourseEndpoint : IEndpoint

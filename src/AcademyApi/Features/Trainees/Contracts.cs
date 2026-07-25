@@ -39,7 +39,8 @@ public record TraineeDto(
     string? WithdrawStance,
     Guid? CertificateTypeId,
     string? CertName,
-    List<CsShareDto> CsShares);
+    List<CsShareDto> CsShares,
+    string RegistrationType);
 
 public static class TraineeMapping
 {
@@ -52,5 +53,6 @@ public static class TraineeMapping
         b.BusinessDate.ToString("yyyy-MM-dd"), b.CreatedAt.ToString("yyyy-MM-dd'T'HH:mm:ss"),
         b.AddedByUserId, addedByName, b.RefundAmount, refundMethodName, b.WithdrawStance,
         b.CertificateTypeId, b.CertName,
-        CsShareLogic.ToDtos(b.CsShares, userNames ?? new Dictionary<Guid, string>()));
+        CsShareLogic.ToDtos(b.CsShares, userNames ?? new Dictionary<Guid, string>()),
+        b.RegistrationType.ToString());
 }

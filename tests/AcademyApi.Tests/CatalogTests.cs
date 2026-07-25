@@ -11,7 +11,7 @@ public class CatalogTests : IntegrationTestBase
     [Fact]
     public async Task Create_course_then_it_appears_in_list()
     {
-        var c = await ClientAsAsync("manager");
+        var c = await ClientAsAsync("admin"); // courses are admin-managed
         var name = "كورس-" + Guid.NewGuid().ToString("N")[..6];
         (await c.PostAsJsonAsync("/api/courses", new { name, priceEgp = 3000, priceUsd = 80 })).EnsureSuccessStatusCode();
 
@@ -22,7 +22,7 @@ public class CatalogTests : IntegrationTestBase
     [Fact]
     public async Task Duplicate_course_name_is_conflict()
     {
-        var c = await ClientAsAsync("manager");
+        var c = await ClientAsAsync("admin");
         var name = "dup-" + Guid.NewGuid().ToString("N")[..6];
         (await c.PostAsJsonAsync("/api/courses", new { name, priceEgp = 1000 })).EnsureSuccessStatusCode();
         var second = await c.PostAsJsonAsync("/api/courses", new { name, priceEgp = 1000 });
@@ -32,7 +32,7 @@ public class CatalogTests : IntegrationTestBase
     [Fact]
     public async Task Create_transfer_method()
     {
-        var c = await ClientAsAsync("manager");
+        var c = await ClientAsAsync("admin"); // payment accounts are admin-managed
         var res = await c.PostAsJsonAsync("/api/transfer-methods",
             new { name = "tm-" + Guid.NewGuid().ToString("N")[..6], type = "حساب بنكي", category = 1 }); // Bank
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);

@@ -211,6 +211,9 @@ namespace AcademyApi.Migrations
                     b.Property<Guid?>("RefundMethodId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("RegistrationType")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Remaining")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");

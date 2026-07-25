@@ -99,6 +99,8 @@ public class Booking
 
     public TraineeStatus Status { get; set; } = TraineeStatus.Active;
     public string? StatusNote { get; set; }
+    /// <summary>Enrollment kind: current group / old group / recorded lectures.</summary>
+    public RegistrationType RegistrationType { get; set; } = RegistrationType.Current;
 
     // Withdrawal / refund bookkeeping
     public decimal? RefundAmount { get; set; }

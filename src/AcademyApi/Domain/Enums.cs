@@ -23,6 +23,17 @@ public enum TraineeStatus
     Withdrawn = 2,
 }
 
+/// <summary>
+/// How the trainee enrolled — orthogonal to the lifecycle status: a normal current group,
+/// an old (already started/finished) group, or recorded lectures with no live group.
+/// </summary>
+public enum RegistrationType
+{
+    Current = 0,
+    OldGroup = 1,
+    Recorded = 2,
+}
+
 public enum Currency
 {
     Egp = 0,

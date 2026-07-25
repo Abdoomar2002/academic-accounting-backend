@@ -40,7 +40,7 @@ public class CatalogEditTests : IntegrationTestBase
     [Fact]
     public async Task Transfer_method_can_be_edited()
     {
-        var mgr = await ClientAsAsync("manager");
+        var mgr = await ClientAsAsync("admin"); // payment accounts are admin-managed
         var create = await mgr.PostAsJsonAsync("/api/transfer-methods", new { name = "EditPay", type = "كاش", category = 2 });
         var id = (await create.Content.ReadFromJsonAsync<TransferMethodDto>())!.Id;
 

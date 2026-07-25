@@ -32,7 +32,8 @@ public record UpdateTraineeRequest(
     string? Notes,
     string? RowColor,
     Guid? AddedByUserId,
-    List<CsShareInput>? CsShares);
+    List<CsShareInput>? CsShares,
+    RegistrationType? RegistrationType);
 
 public class UpdateTraineeEndpoint : IEndpoint
 {
@@ -121,6 +122,7 @@ public class UpdateTraineeEndpoint : IEndpoint
             if (req.RowColor is not null) b.RowColor = string.IsNullOrWhiteSpace(req.RowColor) ? null : req.RowColor;
             if (req.AddedByUserId is not null) b.AddedByUserId = req.AddedByUserId == Guid.Empty ? null : req.AddedByUserId;
             if (req.InstallmentDueDate is not null) b.InstallmentDueDate = req.InstallmentDueDate;
+            if (req.RegistrationType is { } rt) b.RegistrationType = rt;
 
             if (req.TotalPrice is { } tp) b.TotalPrice = tp;
             if (req.PaidAmount is { } pa) b.PaidAmount = pa;

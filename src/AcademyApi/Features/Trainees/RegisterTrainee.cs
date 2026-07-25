@@ -25,7 +25,8 @@ public record RegisterTraineeRequest(
     string? CsName,
     string? Notes,
     string? InstallmentDueDate,
-    List<CsShareInput>? CsShares);
+    List<CsShareInput>? CsShares,
+    RegistrationType? RegistrationType);
 
 /// <summary>
 /// Registration & Installment domain rule: when the amount paid is less than the
@@ -86,6 +87,7 @@ public class RegisterTraineeEndpoint : IEndpoint
             Remaining = remaining,
             InstallmentDueDate = isPartial ? req.InstallmentDueDate : null,
             Status = TraineeStatus.Active,
+            RegistrationType = req.RegistrationType ?? RegistrationType.Current,
             MarketerName = req.MarketerName.Trim(),
             Notes = req.Notes,
             BusinessDate = DateOnly.FromDateTime(DateTime.Today),
