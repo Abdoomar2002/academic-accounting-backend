@@ -26,7 +26,11 @@ public record RegisterTraineeRequest(
     string? Notes,
     string? InstallmentDueDate,
     List<CsShareInput>? CsShares,
-    RegistrationType? RegistrationType);
+    RegistrationType? RegistrationType,
+    /// <summary>Register the trainee straight into the postponed record (no live group seat).</summary>
+    bool? Postponed,
+    /// <summary>Reason, required when <see cref="Postponed"/> is true.</summary>
+    string? StatusNote);
 
 /// <summary>
 /// Registration & Installment domain rule: when the amount paid is less than the
@@ -57,6 +61,14 @@ public class RegisterTraineeEndpoint : IEndpoint
         var (shares, shareError) = await CsShareLogic.BuildAsync(db, req.CsShares, me.Id());
         if (shareError is not null) return Results.BadRequest(new { error = shareError });
 
+        // Registering straight into the postponed record. This is a property of the NEW booking,
+        // so any user who may register may do it — unlike postponing an EXISTING trainee, which
+        // stays manager-only. Doing it here (instead of register-then-postpone) also means the
+        // trainee is never briefly Active, and a CS user can't end up with a half-applied state.
+        var startPostponed = req.Postponed == true;
+        if (startPostponed && string.IsNullOrWhiteSpace(req.StatusNote))
+            return Results.BadRequest(new { error = "سبب التأجيل مطلوب" });
+
         var paid = req.PaidAmount;
         var remaining = Math.Max(0, req.TotalPrice - paid);
         var isPartial = remaining > 0;
@@ -71,7 +83,7 @@ public class RegisterTraineeEndpoint : IEndpoint
             Phone1 = req.Phone1.Trim(),
             Phone2 = req.Phone2?.Trim(),
             CourseId = req.CourseId,
-            GroupId = req.GroupId,
+            GroupId = startPostponed ? null : req.GroupId, // a postponed trainee holds no group seat
             TransferMethodId = req.TransferMethodId,
             Currency = req.Currency,
             PayType = isPartial ? PayType.Installment : PayType.Full,
@@ -86,7 +98,8 @@ public class RegisterTraineeEndpoint : IEndpoint
             PaidAmount = paid,
             Remaining = remaining,
             InstallmentDueDate = isPartial ? req.InstallmentDueDate : null,
-            Status = TraineeStatus.Active,
+            Status = startPostponed ? TraineeStatus.Postponed : TraineeStatus.Active,
+            StatusNote = startPostponed ? req.StatusNote!.Trim() : null,
             RegistrationType = req.RegistrationType ?? RegistrationType.Current,
             MarketerName = req.MarketerName.Trim(),
             Notes = req.Notes,
@@ -98,6 +111,20 @@ public class RegisterTraineeEndpoint : IEndpoint
         // CsName is derived from the split so every legacy display (tables/CSV/invoice) stays right
         booking.CsName = CsShareLogic.DisplayName(booking.CsShares, users);
         db.Bookings.Add(booking);
+
+        // Same history trail the postpone endpoint writes, so the record's story is complete
+        // whether it was postponed at registration or later.
+        if (startPostponed)
+            db.BookingStatusChanges.Add(new BookingStatusChange
+            {
+                BookingId = booking.Id,
+                FromStatus = TraineeStatus.Active,
+                ToStatus = TraineeStatus.Postponed,
+                Reason = booking.StatusNote,
+                Stance = "مؤجل عند التسجيل",
+                ChangedByUserId = me.Id(),
+            });
+
         await db.SaveChangesAsync();
 
         await db.Entry(booking).Reference(b => b.Course).LoadAsync();
