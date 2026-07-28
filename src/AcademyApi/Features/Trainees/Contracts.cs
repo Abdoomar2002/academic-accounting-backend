@@ -40,7 +40,9 @@ public record TraineeDto(
     Guid? CertificateTypeId,
     string? CertName,
     List<CsShareDto> CsShares,
-    string RegistrationType);
+    string RegistrationType,
+    /// <summary>True once this booking's commission has been paid out in a settlement run.</summary>
+    bool CommissionPaid);
 
 public static class TraineeMapping
 {
@@ -54,5 +56,6 @@ public static class TraineeMapping
         b.AddedByUserId, addedByName, b.RefundAmount, refundMethodName, b.WithdrawStance,
         b.CertificateTypeId, b.CertName,
         CsShareLogic.ToDtos(b.CsShares, userNames ?? new Dictionary<Guid, string>()),
-        b.RegistrationType.ToString());
+        b.RegistrationType.ToString(),
+        b.CommissionSettlementId is not null);
 }

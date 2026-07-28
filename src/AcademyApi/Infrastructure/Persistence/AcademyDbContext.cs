@@ -20,6 +20,9 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
     public DbSet<DeleteRequest> DeleteRequests => Set<DeleteRequest>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<CommissionSettlement> CommissionSettlements => Set<CommissionSettlement>();
+    public DbSet<CommissionPayout> CommissionPayouts => Set<CommissionPayout>();
+    public DbSet<CommissionSource> CommissionSources => Set<CommissionSource>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -62,6 +65,18 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
             e.HasIndex(x => x.BusinessDate);
             e.HasIndex(x => x.Status);
         });
+
+        b.Entity<CommissionSettlement>(e =>
+        {
+            e.HasMany(x => x.Payouts).WithOne(x => x.Settlement!).HasForeignKey(x => x.SettlementId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Sources).WithOne(x => x.Settlement!).HasForeignKey(x => x.SettlementId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.CreatedAt);
+        });
+        // a settled booking keeps its stamp; deleting a settlement would un-settle it, never delete it
+        b.Entity<Booking>()
+            .HasOne(x => x.CommissionSettlement).WithMany()
+            .HasForeignKey(x => x.CommissionSettlementId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<Booking>().HasIndex(x => x.CommissionSettlementId);
 
         b.Entity<BookingCsShare>(e =>
         {

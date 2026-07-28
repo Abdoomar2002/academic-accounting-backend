@@ -37,16 +37,18 @@ internal static class IncentiveCompute
         }
 
         // A booking's credit is split between its CS shares by percentage (50/50, 70/30, …);
-        // withdrawn (refunded) bookings earn no credit.
+        // withdrawn (refunded) bookings earn no credit, and a booking whose commission has already
+        // been PAID OUT (CommissionSettlementId set) drops out so the accrual restarts each run.
         var shared = await db.BookingCsShares
-            .Where(s => s.Booking!.Status != TraineeStatus.Withdrawn)
+            .Where(s => s.Booking!.Status != TraineeStatus.Withdrawn && s.Booking!.CommissionSettlementId == null)
             .Select(s => new { s.UserId, s.Percent, s.Booking!.PaidAmount })
             .ToListAsync();
         foreach (var s in shared) Credit(s.UserId, s.Percent / 100m, s.PaidAmount);
 
         // Legacy bookings registered before splits existed still credit their creator in full.
         var legacy = await db.Bookings
-            .Where(b => b.Status != TraineeStatus.Withdrawn && b.AddedByUserId != null && !b.CsShares.Any())
+            .Where(b => b.Status != TraineeStatus.Withdrawn && b.CommissionSettlementId == null
+                        && b.AddedByUserId != null && !b.CsShares.Any())
             .Select(b => new { UserId = b.AddedByUserId!.Value, b.PaidAmount })
             .ToListAsync();
         foreach (var b in legacy) Credit(b.UserId, 1m, b.PaidAmount);

@@ -151,6 +151,9 @@ namespace AcademyApi.Migrations
                     b.Property<Guid?>("CertificateTypeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CommissionSettlementId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("CourseId")
                         .HasColumnType("uniqueidentifier");
 
@@ -245,6 +248,8 @@ namespace AcademyApi.Migrations
                     b.HasIndex("BusinessDate");
 
                     b.HasIndex("CertificateTypeId");
+
+                    b.HasIndex("CommissionSettlementId");
 
                     b.HasIndex("CourseId");
 
@@ -341,6 +346,104 @@ namespace AcademyApi.Migrations
                         .IsUnique();
 
                     b.ToTable("CertificateTypes");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CommissionPayout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BookingCount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SettlementId");
+
+                    b.ToTable("CommissionPayouts");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CommissionSettlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("BookingCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ByName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("CommissionSettlements");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CommissionSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BalanceBefore")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("MethodName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TransferMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SettlementId");
+
+                    b.ToTable("CommissionSources");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.Course", b =>
@@ -643,6 +746,11 @@ namespace AcademyApi.Migrations
                         .HasForeignKey("CertificateTypeId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AcademyApi.Domain.CommissionSettlement", "CommissionSettlement")
+                        .WithMany()
+                        .HasForeignKey("CommissionSettlementId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AcademyApi.Domain.Course", "Course")
                         .WithMany()
                         .HasForeignKey("CourseId")
@@ -660,6 +768,8 @@ namespace AcademyApi.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("CertificateType");
+
+                    b.Navigation("CommissionSettlement");
 
                     b.Navigation("Course");
 
@@ -696,6 +806,28 @@ namespace AcademyApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CommissionPayout", b =>
+                {
+                    b.HasOne("AcademyApi.Domain.CommissionSettlement", "Settlement")
+                        .WithMany("Payouts")
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CommissionSource", b =>
+                {
+                    b.HasOne("AcademyApi.Domain.CommissionSettlement", "Settlement")
+                        .WithMany("Sources")
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Settlement");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.Group", b =>
@@ -737,6 +869,13 @@ namespace AcademyApi.Migrations
                     b.Navigation("Payments");
 
                     b.Navigation("StatusHistory");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.CommissionSettlement", b =>
+                {
+                    b.Navigation("Payouts");
+
+                    b.Navigation("Sources");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.Course", b =>

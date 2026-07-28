@@ -26,7 +26,7 @@ internal static class TraineeQuery
 public class ListTraineesEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/trainees", async (AcademyDbContext db, ClaimsPrincipal me, string? status, string? search) =>
+        app.MapGet("/api/trainees", async (AcademyDbContext db, ClaimsPrincipal me, string? status, string? search, string? commission) =>
         {
             var q = db.Bookings.Include(b => b.Course).Include(b => b.Group).Include(b => b.TransferMethod)
                 .Include(b => b.CsShares).AsQueryable();
@@ -34,6 +34,16 @@ public class ListTraineesEndpoint : IEndpoint
             // (visibility enforced server-side; managers/admin/ceo see everything).
             if (me.IsInRole(nameof(Role.Cs)) && me.Id() is { } meId)
                 q = q.Where(b => b.AddedByUserId == meId || b.CsShares.Any(s => s.UserId == meId));
+
+            // Once a booking's commission has been paid out it leaves the working dashboards and
+            // stays visible only to admin/CEO for review. They can also filter paid vs unpaid.
+            var isReviewer = me.IsInRole(nameof(Role.Admin)) || me.IsInRole(nameof(Role.Ceo));
+            if (!isReviewer)
+                q = q.Where(b => b.CommissionSettlementId == null);
+            else if (string.Equals(commission, "paid", StringComparison.OrdinalIgnoreCase))
+                q = q.Where(b => b.CommissionSettlementId != null);
+            else if (string.Equals(commission, "unpaid", StringComparison.OrdinalIgnoreCase))
+                q = q.Where(b => b.CommissionSettlementId == null);
             // status=all returns every booking; a specific status filters; default = Active only.
             if (!string.IsNullOrWhiteSpace(status) && status.Equals("all", StringComparison.OrdinalIgnoreCase))
             {

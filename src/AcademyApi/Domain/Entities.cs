@@ -111,6 +111,14 @@ public class Booking
     public string? CsName { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>
+    /// Set once this booking's commission has been paid out. Null = commission still owed.
+    /// Drives dashboard visibility (settled bookings are admin/CEO-only) and stops the booking
+    /// from counting toward the next payout run.
+    /// </summary>
+    public Guid? CommissionSettlementId { get; set; }
+    public CommissionSettlement? CommissionSettlement { get; set; }
+
     /// <summary>Optional row highlight colour chosen in the trainees table (cosmetic, persisted server-side).</summary>
     public string? RowColor { get; set; }
 
@@ -198,6 +206,55 @@ public class Setting
     public string Key { get; set; } = "";
     public string Value { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// One end-of-period commission payout run ("تصفية العمولات"): the academy pays everyone their
+/// accrued commission at once, taking the cash out of one or more accounts. Every booking it
+/// covers is stamped with its id, which both settles that booking's commission and hides it
+/// from the day-to-day dashboards (admin/CEO keep seeing it for review).
+/// </summary>
+public class CommissionSettlement
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateOnly BusinessDate { get; set; }
+    public Guid? ByUserId { get; set; }
+    public string ByName { get; set; } = "";
+    public string? Note { get; set; }
+    /// <summary>Total commission paid out in this run (= sum of payouts = sum of sources).</summary>
+    public decimal TotalAmount { get; set; }
+    /// <summary>How many bookings this run settled (for the history view).</summary>
+    public int BookingCount { get; set; }
+
+    public ICollection<CommissionPayout> Payouts { get; set; } = new List<CommissionPayout>();
+    public ICollection<CommissionSource> Sources { get; set; } = new List<CommissionSource>();
+}
+
+/// <summary>What one participant received in a settlement run.</summary>
+public class CommissionPayout
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SettlementId { get; set; }
+    public CommissionSettlement? Settlement { get; set; }
+    public Guid UserId { get; set; }
+    public string UserName { get; set; } = "";
+    /// <summary>Booking credit earned (fractional when a booking was split between CS users).</summary>
+    public decimal BookingCount { get; set; }
+    public decimal Amount { get; set; }
+}
+
+/// <summary>Which account the cash came out of, and how much (a run may drain several).</summary>
+public class CommissionSource
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SettlementId { get; set; }
+    public CommissionSettlement? Settlement { get; set; }
+    public Guid? TransferMethodId { get; set; }
+    public string MethodName { get; set; } = "";
+    public decimal Amount { get; set; }
+    /// <summary>Balance the account held at the moment of settlement (kept for the audit trail).</summary>
+    public decimal BalanceBefore { get; set; }
 }
 
 /// <summary>
