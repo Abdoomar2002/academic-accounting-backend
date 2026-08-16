@@ -9,6 +9,13 @@ public class AppUser
     public Role Role { get; set; }
     public string? Phone { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// The team leader this customer-service user reports to (null = not on a team).
+    /// Grants the leader read visibility of this user's registrations and an override on them.
+    /// </summary>
+    public Guid? TeamLeaderId { get; set; }
+    public AppUser? TeamLeader { get; set; }
 }
 
 public class Course
@@ -101,6 +108,9 @@ public class Booking
     public string? StatusNote { get; set; }
     /// <summary>Enrollment kind: current group / old group / recorded lectures.</summary>
     public RegistrationType RegistrationType { get; set; } = RegistrationType.Current;
+
+    /// <summary>Where this trainee came from (page / ads / walk-in) — affects the salaried fee.</summary>
+    public LeadSource LeadSource { get; set; } = LeadSource.Normal;
 
     // Withdrawal / refund bookkeeping
     public decimal? RefundAmount { get; set; }

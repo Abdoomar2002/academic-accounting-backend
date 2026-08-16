@@ -34,6 +34,15 @@ public class ListTraineesEndpoint : IEndpoint
             // (visibility enforced server-side; managers/admin/ceo see everything).
             if (me.IsInRole(nameof(Role.Cs)) && me.Id() is { } meId)
                 q = q.Where(b => b.AddedByUserId == meId || b.CsShares.Any(s => s.UserId == meId));
+            // A team leader sees his own registrations plus everything his team registers.
+            // Read-only: editing/deleting trainees is manager-level and this role is not.
+            else if (me.IsInRole(nameof(Role.TeamLeader)) && me.Id() is { } leaderId)
+            {
+                var team = await db.Users.Where(u => u.TeamLeaderId == leaderId).Select(u => u.Id).ToListAsync();
+                team.Add(leaderId);
+                q = q.Where(b => (b.AddedByUserId != null && team.Contains(b.AddedByUserId.Value))
+                                 || b.CsShares.Any(s => team.Contains(s.UserId)));
+            }
 
             // Once a booking's commission has been paid out it leaves the working dashboards and
             // stays visible only to admin/CEO for review. They can also filter paid vs unpaid.

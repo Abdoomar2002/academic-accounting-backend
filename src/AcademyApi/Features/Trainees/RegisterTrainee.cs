@@ -27,6 +27,8 @@ public record RegisterTraineeRequest(
     string? InstallmentDueDate,
     List<CsShareInput>? CsShares,
     RegistrationType? RegistrationType,
+    /// <summary>Lead origin: 0 = walk-in, 1 = ads, 2 = page.</summary>
+    LeadSource? LeadSource,
     /// <summary>Register the trainee straight into the postponed record (no live group seat).</summary>
     bool? Postponed,
     /// <summary>Reason, required when <see cref="Postponed"/> is true.</summary>
@@ -101,6 +103,7 @@ public class RegisterTraineeEndpoint : IEndpoint
             Status = startPostponed ? TraineeStatus.Postponed : TraineeStatus.Active,
             StatusNote = startPostponed ? req.StatusNote!.Trim() : null,
             RegistrationType = req.RegistrationType ?? RegistrationType.Current,
+            LeadSource = req.LeadSource ?? LeadSource.Normal,
             MarketerName = req.MarketerName.Trim(),
             Notes = req.Notes,
             BusinessDate = DateOnly.FromDateTime(DateTime.Today),

@@ -46,12 +46,17 @@ namespace AcademyApi.Migrations
                     b.Property<int>("Role")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("TeamLeaderId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeamLeaderId");
 
                     b.HasIndex("Username")
                         .IsUnique();
@@ -177,6 +182,9 @@ namespace AcademyApi.Migrations
 
                     b.Property<string>("InstallmentDueDate")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("LeadSource")
+                        .HasColumnType("int");
 
                     b.Property<string>("MarketerName")
                         .IsRequired()
@@ -737,6 +745,16 @@ namespace AcademyApi.Migrations
                         .IsUnique();
 
                     b.ToTable("TransferMethods");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.AppUser", b =>
+                {
+                    b.HasOne("AcademyApi.Domain.AppUser", "TeamLeader")
+                        .WithMany()
+                        .HasForeignKey("TeamLeaderId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("TeamLeader");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.Booking", b =>

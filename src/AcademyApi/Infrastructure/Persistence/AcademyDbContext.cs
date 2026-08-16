@@ -40,6 +40,12 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
             e.HasIndex(x => x.Username).IsUnique();
             e.Property(x => x.Username).HasMaxLength(64);
             e.Property(x => x.FullName).HasMaxLength(128);
+            // Self-reference: SQL Server rejects SET NULL here ("may cause cycles or multiple
+            // cascade paths"), so the FK does nothing on delete and DeleteUserEndpoint releases
+            // the team members explicitly before removing their leader.
+            e.HasOne(x => x.TeamLeader).WithMany()
+                .HasForeignKey(x => x.TeamLeaderId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.TeamLeaderId);
         });
 
         b.Entity<Course>().HasIndex(x => x.Name).IsUnique();

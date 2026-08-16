@@ -14,6 +14,8 @@ public record UserIncentiveDto(
     string Role,
     decimal BookingCount, // decimal: percentage splits give fractional booking credit (e.g. 0.5)
     decimal TotalCollected,
+    /// <summary>Fixed per-period salary (salaried package only; 0 for everyone else).</summary>
+    decimal FixedSalary,
     decimal BaseSalary,
     decimal? AchievedTarget,
     int BonusPct,
@@ -29,11 +31,40 @@ internal static class IncentiveCompute
     public static async Task<List<UserIncentiveDto>> LeaderboardAsync(AcademyDbContext db)
     {
         var users = await db.Users.ToListAsync();
-        var map = new Dictionary<Guid, (decimal Count, decimal Collected)>();
-        void Credit(Guid userId, decimal weight, decimal paid)
+        // Who reports to whom — drives the 65/15 split on a team member's bookings.
+        var leaderOf = users.Where(u => u.TeamLeaderId is not null)
+            .ToDictionary(u => u.Id, u => u.TeamLeaderId!.Value);
+        var roleOf = users.ToDictionary(u => u.Id, u => u.Role);
+
+        var map = new Dictionary<Guid, (decimal Count, decimal Collected, decimal Base)>();
+        void Add(Guid userId, decimal weight, decimal collected, decimal earned)
         {
-            var cur = map.TryGetValue(userId, out var v) ? v : (0m, 0m);
-            map[userId] = (cur.Item1 + weight, cur.Item2 + paid * weight);
+            var cur = map.TryGetValue(userId, out var v) ? v : (0m, 0m, 0m);
+            map[userId] = (cur.Item1 + weight, cur.Item2 + collected, cur.Item3 + earned);
+        }
+
+        /// Credits one registrar's share of a booking, paying their leader the override if any.
+        void Credit(Guid userId, decimal weight, decimal paid, LeadSource source)
+        {
+            var role = roleOf.TryGetValue(userId, out var r) ? r : Role.Cs;
+            // The salaried package has its own per-lead rates and no team override — its
+            // accounting is deliberately separate from the standard commission scheme.
+            if (role == Role.SalariedCs)
+            {
+                Add(userId, weight, paid * weight, weight * IncentiveRules.FeeFor(role, source));
+                return;
+            }
+            if (leaderOf.TryGetValue(userId, out var leaderId))
+            {
+                // the same 80 is split: registrar 65, their leader 15
+                Add(userId, weight, paid * weight, weight * IncentiveRules.TeamMemberFee);
+                // the override is earnings only — it never counts toward the leader's own tier
+                Add(leaderId, 0m, 0m, weight * IncentiveRules.TeamLeaderOverride);
+            }
+            else
+            {
+                Add(userId, weight, paid * weight, weight * IncentiveRules.BookingFee);
+            }
         }
 
         // A booking's credit is split between its CS shares by percentage (50/50, 70/30, …);
@@ -41,23 +72,23 @@ internal static class IncentiveCompute
         // been PAID OUT (CommissionSettlementId set) drops out so the accrual restarts each run.
         var shared = await db.BookingCsShares
             .Where(s => s.Booking!.Status != TraineeStatus.Withdrawn && s.Booking!.CommissionSettlementId == null)
-            .Select(s => new { s.UserId, s.Percent, s.Booking!.PaidAmount })
+            .Select(s => new { s.UserId, s.Percent, s.Booking!.PaidAmount, s.Booking!.LeadSource })
             .ToListAsync();
-        foreach (var s in shared) Credit(s.UserId, s.Percent / 100m, s.PaidAmount);
+        foreach (var s in shared) Credit(s.UserId, s.Percent / 100m, s.PaidAmount, s.LeadSource);
 
         // Legacy bookings registered before splits existed still credit their creator in full.
         var legacy = await db.Bookings
             .Where(b => b.Status != TraineeStatus.Withdrawn && b.CommissionSettlementId == null
                         && b.AddedByUserId != null && !b.CsShares.Any())
-            .Select(b => new { UserId = b.AddedByUserId!.Value, b.PaidAmount })
+            .Select(b => new { UserId = b.AddedByUserId!.Value, b.PaidAmount, b.LeadSource })
             .ToListAsync();
-        foreach (var b in legacy) Credit(b.UserId, 1m, b.PaidAmount);
+        foreach (var b in legacy) Credit(b.UserId, 1m, b.PaidAmount, b.LeadSource);
 
         var rows = users
             .Select(u =>
             {
-                var (count, collected) = map.TryGetValue(u.Id, out var v) ? v : (0m, 0m);
-                return Build(u, count, collected);
+                var (count, collected, baseSalary) = map.TryGetValue(u.Id, out var v) ? v : (0m, 0m, 0m);
+                return Build(u, count, collected, baseSalary);
             })
             .OrderByDescending(r => r.BookingCount)
             .ThenBy(r => r.FullName)
@@ -66,16 +97,23 @@ internal static class IncentiveCompute
         return rows.Select((r, i) => r with { Rank = i + 1 }).ToList();
     }
 
-    public static UserIncentiveDto Build(AppUser u, decimal count, decimal collected)
+    /// <param name="baseSalary">
+    /// Pre-computed earnings (own bookings at the full fee or the team rate, plus any leader
+    /// override). Defaults to count × the standard fee when not supplied.
+    /// </param>
+    public static UserIncentiveDto Build(AppUser u, decimal count, decimal collected, decimal? baseSalary = null)
     {
-        var baseSalary = count * IncentiveRules.BookingFee;
+        var baseAmount = baseSalary ?? count * IncentiveRules.BookingFee;
         var bonusPct = IncentiveRules.AchievedBonus(count);
-        var bonusAmount = Math.Round(baseSalary * bonusPct / 100m);
+        var bonusAmount = Math.Round(baseAmount * bonusPct / 100m);
+        // the fixed salary is owed regardless of bookings, so it sits outside the bonus maths
+        var fixedSalary = IncentiveRules.FixedSalaryFor(u.Role);
         var next = IncentiveRules.NextTier(count);
         return new UserIncentiveDto(
             u.Id, u.Username, u.FullName, u.Role.ToString(),
-            count, collected,
-            baseSalary, IncentiveRules.AchievedTarget(count), bonusPct, bonusAmount, baseSalary + bonusAmount,
+            count, collected, fixedSalary,
+            baseAmount, IncentiveRules.AchievedTarget(count), bonusPct, bonusAmount,
+            fixedSalary + baseAmount + bonusAmount,
             next?.Target, next?.Bonus, next is { } n ? Math.Max(0, n.Target - count) : 0, 0);
     }
 }

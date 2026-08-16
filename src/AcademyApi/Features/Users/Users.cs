@@ -7,24 +7,50 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AcademyApi.Features.Users;
 
-public record UserDto(Guid Id, string Username, string FullName, string Role, string? Phone, DateTimeOffset CreatedAt);
-public record CreateUserRequest(string Username, string FullName, string Password, Role Role, string? Phone);
-public record UpdateUserRequest(string? FullName, Role? Role, string? Phone, string? Password);
+public record UserDto(Guid Id, string Username, string FullName, string Role, string? Phone, DateTimeOffset CreatedAt,
+    Guid? TeamLeaderId, string? TeamLeaderName);
+public record CreateUserRequest(string Username, string FullName, string Password, Role Role, string? Phone, Guid? TeamLeaderId);
+public record UpdateUserRequest(string? FullName, Role? Role, string? Phone, string? Password, Guid? TeamLeaderId);
 
 internal static class UserMapping
 {
-    public static UserDto ToDto(this AppUser u) =>
-        new(u.Id, u.Username, u.FullName, u.Role.ToString(), u.Phone, u.CreatedAt);
+    public static UserDto ToDto(this AppUser u, string? teamLeaderName = null) =>
+        new(u.Id, u.Username, u.FullName, u.Role.ToString(), u.Phone, u.CreatedAt, u.TeamLeaderId, teamLeaderName);
 
     public static bool IsAdminLevel(Role r) => r is Role.Admin or Role.Ceo;
+
+    /// <summary>Display name of a user's team leader, so responses carry it like the list does.</summary>
+    public static async Task<string?> LeaderNameAsync(AcademyDbContext db, Guid? leaderId) =>
+        leaderId is null ? null : (await db.Users.FirstOrDefaultAsync(u => u.Id == leaderId))?.FullName;
+
+    /// <summary>
+    /// Validates a requested team-leader assignment. Guid.Empty clears it. The target must exist
+    /// and actually be a TeamLeader, and nobody may lead themselves.
+    /// </summary>
+    public static async Task<(bool Ok, string? Error, Guid? Value)> ResolveTeamLeaderAsync(
+        AcademyDbContext db, Guid? requested, Guid? selfId)
+    {
+        if (requested is null) return (true, null, null); // not provided → leave as-is
+        if (requested == Guid.Empty) return (true, null, null);
+        if (requested == selfId) return (false, "لا يمكن أن يكون المستخدم قائداً لنفسه", null);
+        var leader = await db.Users.FirstOrDefaultAsync(u => u.Id == requested);
+        if (leader is null) return (false, "قائد الفريق المختار غير موجود", null);
+        if (leader.Role != Role.TeamLeader)
+            return (false, "المستخدم المختار ليس قائد فريق", null);
+        return (true, null, requested);
+    }
 }
 
 public class ListUsersEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/api/users", async (AcademyDbContext db) =>
-                Results.Ok(await db.Users.OrderBy(u => u.FullName).Select(u => u.ToDto()).ToListAsync()))
-            .RequireAdmin().WithTags("Users");
+        {
+            var users = await db.Users.OrderBy(u => u.FullName).ToListAsync();
+            var names = users.ToDictionary(u => u.Id, u => u.FullName);
+            return Results.Ok(users.Select(u =>
+                u.ToDto(u.TeamLeaderId is { } tid && names.TryGetValue(tid, out var n) ? n : null)));
+        }).RequireAdmin().WithTags("Users");
 }
 
 public record AssignableUserDto(Guid Id, string FullName, string Role);
@@ -56,17 +82,22 @@ public class CreateUserEndpoint : IEndpoint
             if (await db.Users.AnyAsync(u => u.Username == username))
                 return Results.Conflict(new { error = "اسم المستخدم مستخدم بالفعل" });
 
+            var (okLeader, leaderError, leaderId) = await UserMapping.ResolveTeamLeaderAsync(db, req.TeamLeaderId, null);
+            if (!okLeader) return Results.BadRequest(new { error = leaderError });
+
             var user = new AppUser
             {
                 Username = username,
                 FullName = req.FullName.Trim(),
                 Role = req.Role,
                 Phone = req.Phone,
+                TeamLeaderId = leaderId,
                 PasswordHash = PasswordHasher.Hash(req.Password),
             };
             db.Users.Add(user);
             await db.SaveChangesAsync();
-            return Results.Created($"/api/users/{user.Id}", user.ToDto());
+            return Results.Created($"/api/users/{user.Id}",
+                user.ToDto(await UserMapping.LeaderNameAsync(db, user.TeamLeaderId)));
         }).RequireAdmin().WithTags("Users");
 }
 
@@ -88,13 +119,26 @@ public class UpdateUserEndpoint : IEndpoint
             if (!string.IsNullOrWhiteSpace(req.FullName)) user.FullName = req.FullName.Trim();
             if (req.Role is { } r) user.Role = r;
             if (req.Phone is not null) user.Phone = req.Phone;
+            if (req.TeamLeaderId is not null)
+            {
+                if (req.TeamLeaderId == Guid.Empty)
+                {
+                    user.TeamLeaderId = null; // removed from the team
+                }
+                else
+                {
+                    var (ok, err, value) = await UserMapping.ResolveTeamLeaderAsync(db, req.TeamLeaderId, user.Id);
+                    if (!ok) return Results.BadRequest(new { error = err });
+                    user.TeamLeaderId = value;
+                }
+            }
             if (!string.IsNullOrEmpty(req.Password))
             {
                 if (req.Password.Length < 4) return Results.BadRequest(new { error = "كلمة المرور 4 أحرف على الأقل" });
                 user.PasswordHash = PasswordHasher.Hash(req.Password);
             }
             await db.SaveChangesAsync();
-            return Results.Ok(user.ToDto());
+            return Results.Ok(user.ToDto(await UserMapping.LeaderNameAsync(db, user.TeamLeaderId)));
         }).RequireAdmin().WithTags("Users");
 }
 
@@ -111,6 +155,10 @@ public class DeleteUserEndpoint : IEndpoint
                 var admins = await db.Users.CountAsync(u => u.Role == Role.Admin || u.Role == Role.Ceo);
                 if (admins <= 1) return Results.BadRequest(new { error = "لا يمكن حذف آخر مدير من النظام" });
             }
+            // release this leader's team first — the FK is NoAction, and members must survive
+            var team = await db.Users.Where(u => u.TeamLeaderId == id).ToListAsync();
+            foreach (var member in team) member.TeamLeaderId = null;
+
             db.Users.Remove(user);
             await db.SaveChangesAsync();
             return Results.NoContent();

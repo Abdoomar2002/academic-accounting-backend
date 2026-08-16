@@ -7,6 +7,26 @@ public enum Role
     Manager = 2,
     Admin = 3,
     Ceo = 4,
+    /// <summary>
+    /// Leads a group of customer-service users: sees everything his team registers (read-only)
+    /// and earns an override on their bookings. Appended — existing values must never shift.
+    /// </summary>
+    TeamLeader = 5,
+    /// <summary>
+    /// Customer service on a salaried package: a fixed monthly salary plus a per-booking fee that
+    /// depends on where the lead came from (page leads pay less than ads/walk-in).
+    /// </summary>
+    SalariedCs = 6,
+}
+
+/// <summary>Where the trainee came from — drives the salaried package's per-booking fee.</summary>
+public enum LeadSource
+{
+    /// <summary>Walk-in / direct registration.</summary>
+    Normal = 0,
+    Ads = 1,
+    /// <summary>Came through the academy's own page, so it earns the reduced fee.</summary>
+    Page = 2,
 }
 
 public enum PayType
