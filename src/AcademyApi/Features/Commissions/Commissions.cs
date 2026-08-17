@@ -7,25 +7,45 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AcademyApi.Features.Commissions;
 
-public record CommissionPayoutDto(Guid UserId, string UserName, string Role, decimal BookingCount, decimal Amount);
+/// <summary>
+/// One beneficiary line: <paramref name="Commission"/> is computed from registrations, while
+/// <paramref name="Salary"/> starts from the user's own monthly figure and is adjustable (either
+/// direction) at settlement. <paramref name="Amount"/> is what they would be paid.
+/// </summary>
+public record CommissionPayoutDto(Guid UserId, string UserName, string Role, decimal BookingCount,
+    decimal Commission, decimal Salary, decimal Amount);
+
 public record AccountBalanceDto(Guid? TransferMethodId, string Name, decimal Balance);
 
 /// <summary>What is owed right now, who to, and what each account currently holds to pay it from.</summary>
 public record PendingCommissionDto(
     decimal TotalCommission,
+    decimal TotalSalaries,
+    decimal TotalPayable,
     int BookingCount,
     List<CommissionPayoutDto> Payouts,
     List<AccountBalanceDto> Accounts,
     decimal TotalAvailable);
 
 public record CommissionSourceInput(Guid TransferMethodId, decimal Amount);
-public record SettleCommissionRequest(List<CommissionSourceInput> Sources, string? Note);
+
+/// <summary>A manually decided salary for this period; may be negative (net deduction).</summary>
+public record SalaryInput(Guid UserId, decimal Amount);
+
+public record SettleCommissionRequest(List<CommissionSourceInput> Sources, string? Note, List<SalaryInput>? Salaries);
 
 public record SettlementSourceDto(string MethodName, decimal Amount, decimal BalanceBefore);
 public record SettlementDto(
     Guid Id, string CreatedAt, string BusinessDate, string ByName, string? Note,
     decimal TotalAmount, int BookingCount,
     List<CommissionPayoutDto> Payouts, List<SettlementSourceDto> Sources);
+
+/// <summary>Resolves the salary to pay each beneficiary: the admin's figure, else their default.</summary>
+internal static class SalaryResolver
+{
+    public static decimal For(Guid userId, decimal fallback, List<SalaryInput>? overrides) =>
+        overrides?.FirstOrDefault(s => s.UserId == userId) is { } o ? o.Amount : fallback;
+}
 
 /// <summary>
 /// Running (all-time) balance per payment account: everything received minus everything paid out.
@@ -76,12 +96,21 @@ internal static class CommissionCompute
     /// Everyone's outstanding commission, derived from the SAME incentive rules the leaderboard
     /// uses — a settled booking no longer counts, so a payout run resets the accrual.
     /// </summary>
-    public static async Task<PendingCommissionDto> PendingAsync(AcademyDbContext db)
+    public static async Task<PendingCommissionDto> PendingAsync(AcademyDbContext db, List<SalaryInput>? salaries = null)
     {
         var rows = await IncentiveCompute.LeaderboardAsync(db);
+        // Commission = fees + tier bonus (earned). Salary is separate and adjustable, so anyone
+        // with a salary set appears even in a month where they registered nothing.
         var payouts = rows
-            .Where(r => r.TotalSalary > 0)
-            .Select(r => new CommissionPayoutDto(r.UserId, r.FullName, r.Role, r.BookingCount, r.TotalSalary))
+            .Select(r =>
+            {
+                var commission = r.BaseSalary + r.BonusAmount;
+                var salary = SalaryResolver.For(r.UserId, r.FixedSalary, salaries);
+                return new CommissionPayoutDto(r.UserId, r.FullName, r.Role, r.BookingCount,
+                    commission, salary, commission + salary);
+            })
+            .Where(p => p.Commission != 0 || p.Salary != 0)
+            .OrderByDescending(p => p.Amount)
             .ToList();
 
         var bookingCount = await db.Bookings
@@ -95,7 +124,10 @@ internal static class CommissionCompute
             .ToList();
 
         return new PendingCommissionDto(
-            payouts.Sum(p => p.Amount), bookingCount, payouts, accounts, accounts.Sum(a => a.Balance));
+            payouts.Sum(p => p.Commission),
+            payouts.Sum(p => p.Salary),
+            payouts.Sum(p => p.Amount),
+            bookingCount, payouts, accounts, accounts.Sum(a => a.Balance));
     }
 }
 
@@ -117,9 +149,11 @@ public class SettleCommissionEndpoint : IEndpoint
     public void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/api/commissions/settle", async (SettleCommissionRequest req, AcademyDbContext db, ClaimsPrincipal me) =>
         {
-            var pending = await CommissionCompute.PendingAsync(db);
-            if (pending.TotalCommission <= 0)
-                return Results.BadRequest(new { error = "لا توجد عمولات مستحقة للصرف" });
+            // Commissions are always recomputed server-side; only the salaries may come from the
+            // client, so the screen can never inflate what was actually earned.
+            var pending = await CommissionCompute.PendingAsync(db, req.Salaries);
+            if (pending.TotalPayable <= 0)
+                return Results.BadRequest(new { error = "لا توجد مستحقات للصرف" });
             if (req.Sources is not { Count: > 0 })
                 return Results.BadRequest(new { error = "اختر الحساب/الحسابات التي ستُصرف منها العمولات" });
             if (req.Sources.Any(s => s.Amount <= 0))
@@ -142,10 +176,10 @@ public class SettleCommissionEndpoint : IEndpoint
             }
 
             var totalFromAccounts = req.Sources.Sum(s => s.Amount);
-            if (totalFromAccounts != pending.TotalCommission)
+            if (totalFromAccounts != pending.TotalPayable)
                 return Results.BadRequest(new
                 {
-                    error = $"مجموع المبالغ المسحوبة ({totalFromAccounts}) يجب أن يساوي إجمالي العمولات المستحقة ({pending.TotalCommission})",
+                    error = $"مجموع المبالغ المسحوبة ({totalFromAccounts}) يجب أن يساوي إجمالي المستحقات ({pending.TotalPayable})",
                 });
 
             var today = DateOnly.FromDateTime(DateTime.Today);
@@ -155,13 +189,14 @@ public class SettleCommissionEndpoint : IEndpoint
                 ByUserId = me.Id(),
                 ByName = me.FullName(),
                 Note = req.Note,
-                TotalAmount = pending.TotalCommission,
+                TotalAmount = pending.TotalPayable,
                 BookingCount = pending.BookingCount,
             };
             foreach (var p in pending.Payouts)
                 settlement.Payouts.Add(new CommissionPayout
                 {
-                    UserId = p.UserId, UserName = p.UserName, BookingCount = p.BookingCount, Amount = p.Amount,
+                    UserId = p.UserId, UserName = p.UserName, BookingCount = p.BookingCount,
+                    Commission = p.Commission, Salary = p.Salary, Amount = p.Amount,
                 });
 
             foreach (var s in req.Sources)
@@ -177,8 +212,8 @@ public class SettleCommissionEndpoint : IEndpoint
                 // real cash leaving the academy — must show up in the ledger and the daily closing
                 db.Expenses.Add(new Expense
                 {
-                    Type = "عمولات",
-                    Description = "صرف عمولات التسجيلات" + (string.IsNullOrWhiteSpace(req.Note) ? "" : $" — {req.Note}"),
+                    Type = "عمولات ورواتب",
+                    Description = "صرف عمولات ورواتب" + (string.IsNullOrWhiteSpace(req.Note) ? "" : $" — {req.Note}"),
                     Amount = s.Amount,
                     Currency = Currency.Egp,
                     TransferMethodId = m.Id,
@@ -189,7 +224,7 @@ public class SettleCommissionEndpoint : IEndpoint
             }
             db.CommissionSettlements.Add(settlement);
 
-            // stamp every booking whose commission this run pays for
+            // stamp every booking whose commission this run pays for (salary-only runs cover none)
             var covered = await db.Bookings
                 .Where(b => b.CommissionSettlementId == null && b.Status != TraineeStatus.Withdrawn)
                 .ToListAsync();
@@ -215,7 +250,8 @@ public class SettleCommissionEndpoint : IEndpoint
         s.TotalAmount,
         s.BookingCount,
         s.Payouts.OrderByDescending(p => p.Amount)
-            .Select(p => new CommissionPayoutDto(p.UserId, p.UserName, "", p.BookingCount, p.Amount)).ToList(),
+            .Select(p => new CommissionPayoutDto(p.UserId, p.UserName, "", p.BookingCount,
+                p.Commission, p.Salary, p.Amount)).ToList(),
         s.Sources.Select(x => new SettlementSourceDto(x.MethodName, x.Amount, x.BalanceBefore)).ToList());
 }
 

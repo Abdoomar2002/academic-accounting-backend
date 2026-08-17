@@ -22,10 +22,11 @@ public class SalariedCsTests : IntegrationTestBase
     private const int Ads = 1;
     private const int Page = 2;
 
-    private static async Task<UserDto> CreateUserAsync(HttpClient admin, string username, string fullName, int role)
+    private static async Task<UserDto> CreateUserAsync(HttpClient admin, string username, string fullName, int role,
+        decimal monthlySalary = 0m)
     {
         var res = await admin.PostAsJsonAsync("/api/users",
-            new { username, fullName, password = "pass1234", role });
+            new { username, fullName, password = "pass1234", role, monthlySalary });
         res.EnsureSuccessStatusCode();
         return (await res.Content.ReadFromJsonAsync<UserDto>())!;
     }
@@ -130,10 +131,10 @@ public class SalariedCsTests : IntegrationTestBase
     // ── The fixed salary ──
 
     [Fact]
-    public async Task The_fixed_salary_is_owed_even_with_no_bookings()
+    public async Task A_configured_salary_is_owed_even_with_no_bookings()
     {
         var admin = await ClientAsAsync("admin");
-        await CreateUserAsync(admin, "sal3", "براتب فقط", SalariedCsRole);
+        await CreateUserAsync(admin, "sal3", "براتب فقط", SalariedCsRole, monthlySalary: 3000m);
 
         var row = await RowAsync(admin, "sal3");
         Assert.Equal(0m, row.BookingCount);
@@ -146,7 +147,7 @@ public class SalariedCsTests : IntegrationTestBase
     public async Task The_total_is_the_salary_plus_the_booking_fees()
     {
         var admin = await ClientAsAsync("admin");
-        await CreateUserAsync(admin, "sal4", "براتب وعمولة", SalariedCsRole);
+        await CreateUserAsync(admin, "sal4", "براتب وعمولة", SalariedCsRole, monthlySalary: 3000m);
         var sal = await LoginAsync("sal4");
         await RegisterAsync(sal, "من الصفحة", "01000000708", Page);   // 30
         await RegisterAsync(sal, "من الإعلانات", "01000000709", Ads); // 80
@@ -158,11 +159,12 @@ public class SalariedCsTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Other_roles_get_no_fixed_salary()
+    public async Task No_salary_is_owed_unless_one_was_configured()
     {
+        // the salary is per-user now, not implied by the role
         var admin = await ClientAsAsync("admin");
-        var board = (await admin.GetFromJsonAsync<List<UserIncentiveDto>>("/api/incentives/leaderboard"))!;
-        Assert.All(board.Where(r => r.Role != "SalariedCs"), r => Assert.Equal(0m, r.FixedSalary));
+        await CreateUserAsync(admin, "sal6", "بدون راتب", SalariedCsRole);
+        Assert.Equal(0m, (await RowAsync(admin, "sal6")).FixedSalary);
     }
 
     // ── It flows into the payout run ──
@@ -171,12 +173,14 @@ public class SalariedCsTests : IntegrationTestBase
     public async Task The_salary_and_page_fee_are_included_when_commissions_are_paid()
     {
         var admin = await ClientAsAsync("admin");
-        await CreateUserAsync(admin, "sal5", "براتب للتصفية", SalariedCsRole);
+        await CreateUserAsync(admin, "sal5", "براتب للتصفية", SalariedCsRole, monthlySalary: 3000m);
         var sal = await LoginAsync("sal5");
-        await RegisterAsync(sal, "من الصفحة", "01000000710", Page); // 30 + 3000 salary
+        await RegisterAsync(sal, "من الصفحة", "01000000710", Page); // 30 fee + 3000 salary
 
         var pending = (await admin.GetFromJsonAsync<PendingCommissionDto>("/api/commissions/pending"))!;
         var payout = pending.Payouts.Single(p => p.UserName == "براتب للتصفية");
+        Assert.Equal(30m, payout.Commission);
+        Assert.Equal(3000m, payout.Salary);
         Assert.Equal(3030m, payout.Amount);
     }
 }

@@ -14,7 +14,7 @@ public record UserIncentiveDto(
     string Role,
     decimal BookingCount, // decimal: percentage splits give fractional booking credit (e.g. 0.5)
     decimal TotalCollected,
-    /// <summary>Fixed per-period salary (salaried package only; 0 for everyone else).</summary>
+    /// <summary>The user's own monthly salary (0 when none is set). Adjustable at settlement.</summary>
     decimal FixedSalary,
     decimal BaseSalary,
     decimal? AchievedTarget,
@@ -106,8 +106,8 @@ internal static class IncentiveCompute
         var baseAmount = baseSalary ?? count * IncentiveRules.BookingFee;
         var bonusPct = IncentiveRules.AchievedBonus(count);
         var bonusAmount = Math.Round(baseAmount * bonusPct / 100m);
-        // the fixed salary is owed regardless of bookings, so it sits outside the bonus maths
-        var fixedSalary = IncentiveRules.FixedSalaryFor(u.Role);
+        // the salary is owed regardless of bookings, so it sits outside the bonus maths
+        var fixedSalary = u.MonthlySalary;
         var next = IncentiveRules.NextTier(count);
         return new UserIncentiveDto(
             u.Id, u.Username, u.FullName, u.Role.ToString(),

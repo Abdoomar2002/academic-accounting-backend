@@ -8,14 +8,17 @@ using Microsoft.EntityFrameworkCore;
 namespace AcademyApi.Features.Users;
 
 public record UserDto(Guid Id, string Username, string FullName, string Role, string? Phone, DateTimeOffset CreatedAt,
-    Guid? TeamLeaderId, string? TeamLeaderName);
-public record CreateUserRequest(string Username, string FullName, string Password, Role Role, string? Phone, Guid? TeamLeaderId);
-public record UpdateUserRequest(string? FullName, Role? Role, string? Phone, string? Password, Guid? TeamLeaderId);
+    Guid? TeamLeaderId, string? TeamLeaderName, decimal MonthlySalary);
+public record CreateUserRequest(string Username, string FullName, string Password, Role Role, string? Phone,
+    Guid? TeamLeaderId, decimal? MonthlySalary);
+public record UpdateUserRequest(string? FullName, Role? Role, string? Phone, string? Password,
+    Guid? TeamLeaderId, decimal? MonthlySalary);
 
 internal static class UserMapping
 {
     public static UserDto ToDto(this AppUser u, string? teamLeaderName = null) =>
-        new(u.Id, u.Username, u.FullName, u.Role.ToString(), u.Phone, u.CreatedAt, u.TeamLeaderId, teamLeaderName);
+        new(u.Id, u.Username, u.FullName, u.Role.ToString(), u.Phone, u.CreatedAt, u.TeamLeaderId, teamLeaderName,
+            u.MonthlySalary);
 
     public static bool IsAdminLevel(Role r) => r is Role.Admin or Role.Ceo;
 
@@ -92,6 +95,7 @@ public class CreateUserEndpoint : IEndpoint
                 Role = req.Role,
                 Phone = req.Phone,
                 TeamLeaderId = leaderId,
+                MonthlySalary = req.MonthlySalary ?? 0m,
                 PasswordHash = PasswordHasher.Hash(req.Password),
             };
             db.Users.Add(user);
@@ -119,6 +123,7 @@ public class UpdateUserEndpoint : IEndpoint
             if (!string.IsNullOrWhiteSpace(req.FullName)) user.FullName = req.FullName.Trim();
             if (req.Role is { } r) user.Role = r;
             if (req.Phone is not null) user.Phone = req.Phone;
+            if (req.MonthlySalary is { } salary) user.MonthlySalary = salary;
             if (req.TeamLeaderId is not null)
             {
                 if (req.TeamLeaderId == Guid.Empty)

@@ -16,8 +16,6 @@ public static class IncentiveRules
     public const decimal TeamLeaderOverride = 15m;
 
     // ── Salaried customer-service package (Role.SalariedCs) ──
-    /// <summary>Paid every pay period regardless of how many bookings were made.</summary>
-    public const decimal SalariedCsFixedSalary = 3000m;
     /// <summary>Leads that came through the academy's own page earn this instead of the full fee.</summary>
     public const decimal SalariedCsPageFee = 30m;
 
@@ -28,9 +26,8 @@ public static class IncentiveRules
     public static decimal FeeFor(Role role, LeadSource source) =>
         role == Role.SalariedCs && source == LeadSource.Page ? SalariedCsPageFee : BookingFee;
 
-    /// <summary>Fixed per-period salary that is owed no matter how the month went.</summary>
-    public static decimal FixedSalaryFor(Role role) =>
-        role == Role.SalariedCs ? SalariedCsFixedSalary : 0m;
+    // Salaries are NOT a rule: each user carries their own AppUser.MonthlySalary, and the
+    // month-end settlement can adjust it either way before paying.
 
     public static readonly (decimal Target, int Bonus)[] Tiers =
     {

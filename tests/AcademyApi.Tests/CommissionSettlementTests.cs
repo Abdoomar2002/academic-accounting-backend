@@ -82,7 +82,7 @@ public class CommissionSettlementTests : IntegrationTestBase
 
         // ...as a real expense, so the financial pages agree
         var expenses = (await admin.GetFromJsonAsync<List<ExpenseDto>>("/api/expenses"))!;
-        Assert.Contains(expenses, e => e.Type == "عمولات" && e.Amount == total && e.AccountName == "CIB");
+        Assert.Contains(expenses, e => e.Type == "عمولات ورواتب" && e.Amount == total && e.AccountName == "CIB");
     }
 
     [Fact]

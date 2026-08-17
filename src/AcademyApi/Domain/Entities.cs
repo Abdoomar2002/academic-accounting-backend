@@ -16,6 +16,13 @@ public class AppUser
     /// </summary>
     public Guid? TeamLeaderId { get; set; }
     public AppUser? TeamLeader { get; set; }
+
+    /// <summary>
+    /// This user's starting monthly salary. It is only the default figure the month-end
+    /// settlement is pre-filled with — the admin/CEO can raise or lower it (even below zero,
+    /// for a net deduction) for the month actually being paid. 0 = no salary.
+    /// </summary>
+    public decimal MonthlySalary { get; set; }
 }
 
 public class Course
@@ -251,6 +258,11 @@ public class CommissionPayout
     public string UserName { get; set; } = "";
     /// <summary>Booking credit earned (fractional when a booking was split between CS users).</summary>
     public decimal BookingCount { get; set; }
+    /// <summary>Earned from registrations (fees + tier bonus) — computed, never client-supplied.</summary>
+    public decimal Commission { get; set; }
+    /// <summary>Salary actually paid for this period; may be negative when deductions exceed it.</summary>
+    public decimal Salary { get; set; }
+    /// <summary>What was paid = <see cref="Commission"/> + <see cref="Salary"/>.</summary>
     public decimal Amount { get; set; }
 }
 
