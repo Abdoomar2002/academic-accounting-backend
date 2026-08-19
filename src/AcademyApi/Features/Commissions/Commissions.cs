@@ -65,7 +65,9 @@ public static class AccountBalances
             balances[key] = balances.TryGetValue(key, out var v) ? v + delta : delta;
         }
 
-        foreach (var m in await db.TransferMethods.Select(m => m.Name).ToListAsync()) Add(m, 0);
+        // every account starts from the opening balance it was created with
+        foreach (var m in await db.TransferMethods.Select(m => new { m.Name, m.InitialBalance }).ToListAsync())
+            Add(m.Name, m.InitialBalance);
 
         // A booking's PaidAmount accumulates later installments too, so the money attributable to
         // the booking's own account is the down payment = PaidAmount minus its receipted installments.

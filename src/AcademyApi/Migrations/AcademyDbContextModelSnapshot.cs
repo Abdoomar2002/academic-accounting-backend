@@ -743,6 +743,10 @@ namespace AcademyApi.Migrations
                     b.Property<int>("Category")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("InitialBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");

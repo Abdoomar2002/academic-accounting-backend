@@ -40,6 +40,13 @@ public class TransferMethod
     public string Name { get; set; } = "";
     public string Type { get; set; } = "";
     public PaymentCategory Category { get; set; }
+
+    /// <summary>
+    /// Money the account already held when it was added to the system. Captured once at creation
+    /// and never editable afterwards — changing an opening balance would silently rewrite every
+    /// balance and reconciliation that has already been signed off.
+    /// </summary>
+    public decimal InitialBalance { get; set; }
 }
 
 /// <summary>
