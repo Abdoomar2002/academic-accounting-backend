@@ -23,6 +23,7 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
     public DbSet<CommissionSettlement> CommissionSettlements => Set<CommissionSettlement>();
     public DbSet<CommissionPayout> CommissionPayouts => Set<CommissionPayout>();
     public DbSet<CommissionSource> CommissionSources => Set<CommissionSource>();
+    public DbSet<Income> Incomes => Set<Income>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -93,6 +94,7 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
 
         b.Entity<InstallmentPayment>().HasIndex(x => x.PaidOn);
         b.Entity<Expense>().HasIndex(x => x.Date);
+        b.Entity<Income>().HasIndex(x => x.Date);
         b.Entity<AuditLog>(e =>
         {
             e.HasIndex(x => x.Timestamp);

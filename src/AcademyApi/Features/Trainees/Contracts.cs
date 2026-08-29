@@ -44,7 +44,9 @@ public record TraineeDto(
     /// <summary>True once this booking's commission has been paid out in a settlement run.</summary>
     bool CommissionPaid,
     /// <summary>Lead origin: "Normal" | "Ads" | "Page".</summary>
-    string LeadSource);
+    string LeadSource,
+    /// <summary>Day the certificate was added after registration (yyyy-MM-dd); null if it came with the booking.</summary>
+    string? CertEnrolledOn);
 
 public static class TraineeMapping
 {
@@ -60,5 +62,6 @@ public static class TraineeMapping
         CsShareLogic.ToDtos(b.CsShares, userNames ?? new Dictionary<Guid, string>()),
         b.RegistrationType.ToString(),
         b.CommissionSettlementId is not null,
-        b.LeadSource.ToString());
+        b.LeadSource.ToString(),
+        b.CertEnrolledOn?.ToString("yyyy-MM-dd"));
 }

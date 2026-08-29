@@ -150,6 +150,9 @@ namespace AcademyApi.Migrations
                     b.Property<DateOnly>("BusinessDate")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("CertEnrolledOn")
+                        .HasColumnType("date");
+
                     b.Property<decimal>("CertFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -662,6 +665,49 @@ namespace AcademyApi.Migrations
                     b.HasIndex("GroupId");
 
                     b.ToTable("GroupInstallments");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.Income", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("ByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Currency")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("TransferMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date");
+
+                    b.ToTable("Incomes");
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.InstallmentPayment", b =>

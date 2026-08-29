@@ -112,6 +112,13 @@ public class Booking
     public CertificateType? CertificateType { get; set; }
     /// <summary>Certificate name snapshot at registration time — survives later catalog renames/deletes.</summary>
     public string? CertName { get; set; }
+
+    /// <summary>
+    /// Set only when the certificate was added AFTER registration. The money is then received on
+    /// that day, not on the registration day, so the payment is booked against this date instead
+    /// of <see cref="BusinessDate"/>. Null = the certificate was part of the original registration.
+    /// </summary>
+    public DateOnly? CertEnrolledOn { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal Remaining { get; set; }
 
@@ -202,6 +209,20 @@ public class InstallmentPayment
 }
 
 public class Expense
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Type { get; set; } = "";
+    public string? Description { get; set; }
+    public decimal Amount { get; set; }
+    public Currency Currency { get; set; }
+    public Guid? TransferMethodId { get; set; }
+    public string AccountName { get; set; } = "";
+    public DateOnly Date { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? ByUserId { get; set; }
+}
+
+public class Income
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Type { get; set; } = "";

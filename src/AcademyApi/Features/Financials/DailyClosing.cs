@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AcademyApi.Features.Financials;
 
 public record MethodReconciliationDto(string Method, string Category, decimal IncomingBookings,
-    decimal IncomingInstallments, decimal TotalIncoming, decimal Outgoing, decimal SystemBalance,
+    decimal IncomingInstallments, decimal IncomingIncomes, decimal TotalIncoming, decimal Outgoing, decimal SystemBalance,
     decimal? ActualBalance, decimal Difference, string Status);
 
 public record DailyClosingDto(string Date, List<MethodReconciliationDto> Lines, decimal TotalIncoming,
@@ -31,10 +31,10 @@ public class GetDailyClosingEndpoint : IEndpoint
         var methods = await db.TransferMethods.ToListAsync();
         var categoryByName = methods.ToDictionary(m => m.Name, m => m.Category);
 
-        var acc = new Dictionary<string, (decimal bookings, decimal installs, decimal outgoing)>();
+        var acc = new Dictionary<string, (decimal bookings, decimal installs, decimal outgoing,decimal incoming)>();
         void Ensure(string name)
         {
-            if (!acc.ContainsKey(name)) acc[name] = (0, 0, 0);
+            if (!acc.ContainsKey(name)) acc[name] = (0, 0, 0, 0);
         }
         foreach (var m in methods) Ensure(m.Name);
 
@@ -57,7 +57,7 @@ public class GetDailyClosingEndpoint : IEndpoint
             var name = b.TransferMethod?.Name ?? Unassigned;
             Ensure(name);
             var downPayment = b.PaidAmount - (installmentsByBooking.TryGetValue(b.Id, out var laterInstallments) ? laterInstallments : 0m);
-            acc[name] = (acc[name].bookings + downPayment, acc[name].installs, acc[name].outgoing);
+            acc[name] = (acc[name].bookings + downPayment, acc[name].installs, acc[name].outgoing, acc[name].incoming);
         }
 
         var installments = await db.InstallmentPayments.Where(p => p.PaidOn == day).ToListAsync();
@@ -65,7 +65,7 @@ public class GetDailyClosingEndpoint : IEndpoint
         {
             var name = p.TransferMethodName ?? Unassigned;
             Ensure(name);
-            acc[name] = (acc[name].bookings, acc[name].installs + p.Amount, acc[name].outgoing);
+            acc[name] = (acc[name].bookings, acc[name].installs + p.Amount, acc[name].outgoing, acc[name].incoming);
         }
 
         var expenses = await db.Expenses.Where(e => e.Date == day).ToListAsync();
@@ -73,22 +73,29 @@ public class GetDailyClosingEndpoint : IEndpoint
         {
             var name = e.AccountName.Length == 0 ? Unassigned : e.AccountName;
             Ensure(name);
-            acc[name] = (acc[name].bookings, acc[name].installs, acc[name].outgoing + e.Amount);
+            acc[name] = (acc[name].bookings, acc[name].installs, acc[name].outgoing + e.Amount, acc[name].incoming);
+        }
+        var incomes = await db.Incomes.Where(i => i.Date == day).ToListAsync();
+        foreach (var i in incomes)
+        {
+            var name = i.AccountName.Length == 0 ? Unassigned : i.AccountName;
+            Ensure(name);
+            acc[name] = (acc[name].bookings, acc[name].installs, acc[name].outgoing, acc[name].incoming+i.Amount);
         }
 
-        var actuals = await db.DailyActualBalances.Where(a => a.Date == day)
+            var actuals = await db.DailyActualBalances.Where(a => a.Date == day)
             .ToDictionaryAsync(a => a.MethodName, a => a.Amount);
 
         var lines = acc.Select(kv =>
             {
-                var (bk, inst, outg) = kv.Value;
-                var totalIncoming = bk + inst;
+                var (bk, inst, outg,inc) = kv.Value;
+                var totalIncoming = bk + inst+ inc;
                 var system = totalIncoming - outg;
                 decimal? actual = actuals.TryGetValue(kv.Key, out var a) ? a : null;
                 var diff = actual is null ? 0 : actual.Value - system;
                 var status = actual is null ? "pending" : diff == 0 ? "matched" : diff > 0 ? "surplus" : "deficit";
                 var category = categoryByName.TryGetValue(kv.Key, out var c) ? c : PaymentCategory.Other;
-                return new MethodReconciliationDto(kv.Key, category.ToString(), bk, inst, totalIncoming, outg,
+                return new MethodReconciliationDto(kv.Key, category.ToString(), bk, inst, inc, totalIncoming, outg,
                     system, actual, diff, status);
             })
             .Where(l => l.TotalIncoming != 0 || l.Outgoing != 0 || l.ActualBalance is not null)

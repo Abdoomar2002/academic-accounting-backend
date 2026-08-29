@@ -88,6 +88,9 @@ public static class AccountBalances
         foreach (var e in await db.Expenses.Select(e => new { e.AccountName, e.Amount }).ToListAsync())
             Add(e.AccountName, -e.Amount);
 
+        foreach (var i in await db.Incomes.Select(i => new { i.AccountName, i.Amount }).ToListAsync())
+            Add(i.AccountName, i.Amount);
+
         return balances;
     }
 }

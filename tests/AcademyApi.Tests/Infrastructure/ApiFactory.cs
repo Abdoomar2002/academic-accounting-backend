@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace AcademyApi.Tests.Infrastructure;
 
@@ -33,5 +34,18 @@ public class ApiFactory : WebApplicationFactory<Program>
                  .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics
                      .InMemoryEventId.TransactionIgnoredWarning)));
         });
+    }
+
+    /// <summary>
+    /// The app seeds only what production needs (admin, CEO, certificate catalog). The demo fixture
+    /// the tests exercise is layered on here, after the host has started and done its own seeding.
+    /// </summary>
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AcademyDbContext>();
+        TestSeed.DemoAsync(db).GetAwaiter().GetResult();
+        return host;
     }
 }
