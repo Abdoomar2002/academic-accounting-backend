@@ -135,6 +135,7 @@ public class Booking
 
     /// <summary>Where this trainee came from (page / ads / walk-in) — affects the salaried fee.</summary>
     public LeadSource LeadSource { get; set; } = LeadSource.Normal;
+    public string? TraineeSource { get; set; }
 
     // Withdrawal / refund bookkeeping
     public decimal? RefundAmount { get; set; }

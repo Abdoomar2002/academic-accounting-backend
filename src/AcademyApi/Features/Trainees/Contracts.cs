@@ -45,6 +45,7 @@ public record TraineeDto(
     bool CommissionPaid,
     /// <summary>Lead origin: "Normal" | "Ads" | "Page".</summary>
     string LeadSource,
+    string? TraineeSource,
     /// <summary>Day the certificate was added after registration (yyyy-MM-dd); null if it came with the booking.</summary>
     string? CertEnrolledOn);
 
@@ -63,5 +64,6 @@ public static class TraineeMapping
         b.RegistrationType.ToString(),
         b.CommissionSettlementId is not null,
         b.LeadSource.ToString(),
+        b.TraineeSource,
         b.CertEnrolledOn?.ToString("yyyy-MM-dd"));
 }

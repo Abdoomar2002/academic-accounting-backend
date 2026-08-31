@@ -12,3 +12,4 @@ appsettings.Production.json
 
 # runtime request/error logs (per-section daily files)
 logs/
+/artifacts/codex-migration-check

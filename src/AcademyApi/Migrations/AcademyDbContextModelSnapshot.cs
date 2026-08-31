@@ -193,6 +193,9 @@ namespace AcademyApi.Migrations
                     b.Property<int>("LeadSource")
                         .HasColumnType("int");
 
+                    b.Property<string>("TraineeSource")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("MarketerName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
