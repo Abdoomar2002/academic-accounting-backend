@@ -143,7 +143,7 @@ try
     // wiring, and a failed request (4xx/5xx) broadcasts nothing.
     app.Use(async (context, next) =>
     {
-        await next();
+            await next();
 
         var method = context.Request.Method;
         var isMutation = HttpMethods.IsPost(method) || HttpMethods.IsPut(method)

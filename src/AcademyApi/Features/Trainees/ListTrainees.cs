@@ -26,7 +26,8 @@ internal static class TraineeQuery
 public class ListTraineesEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/trainees", async (AcademyDbContext db, ClaimsPrincipal me, string? status, string? search, string? commission) =>
+        app.MapGet("/api/trainees", async (AcademyDbContext db, ClaimsPrincipal me, string? status, string? search, string? commission,
+            DateOnly? fromDate, DateOnly? toDate, string? courseName, string? marketerName, string? groupName) =>
         {
             var q = db.Bookings.Include(b => b.Course).Include(b => b.Group).Include(b => b.TransferMethod)
                 .Include(b => b.CsShares).AsQueryable();
@@ -64,6 +65,20 @@ public class ListTraineesEndpoint : IEndpoint
                 q = q.Where(b => b.Status == TraineeStatus.Active);
             if (!string.IsNullOrWhiteSpace(search))
                 q = q.Where(b => b.Name.Contains(search) || b.Phone1.Contains(search) || b.Course!.Name.Contains(search));
+            // Date range filter
+            if (fromDate != null)
+                q = q.Where(b => b.BusinessDate >= fromDate);
+            if (toDate != null)
+                q = q.Where(b => b.BusinessDate <= toDate);
+            // Course filter
+            if (!string.IsNullOrWhiteSpace(courseName))
+                q = q.Where(b => b.Course != null && b.Course.Name == courseName);
+            // Marketer filter
+            if (!string.IsNullOrWhiteSpace(marketerName))
+                q = q.Where(b => b.MarketerName == marketerName);
+            // Group filter
+            if (!string.IsNullOrWhiteSpace(groupName))
+                q = q.Where(b => b.Group != null && b.Group.Name == groupName);
             var list = await q.OrderByDescending(b => b.CreatedAt).ToListAsync();
             var (users, methods) = await TraineeQuery.LookupsAsync(db);
             return Results.Ok(list.Select(b => TraineeQuery.ToDto(b, users, methods)));

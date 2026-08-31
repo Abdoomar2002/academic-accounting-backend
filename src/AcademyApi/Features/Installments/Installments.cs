@@ -9,7 +9,7 @@ namespace AcademyApi.Features.Installments;
 public record RecordInstallmentRequest(Guid? BookingId, string TraineeName, string? Phone, string? CourseName,
     Guid? TransferMethodId, decimal Amount, string? Note);
 public record InstallmentDto(Guid Id, Guid? BookingId, string TraineeName, string? Phone, string? CourseName,
-    string? TransferMethod, decimal Amount, string PaidOn);
+    string? GroupName, string? TransferMethod, decimal Amount, string Currency, string PaidOn, string? By);
 
 public class RecordInstallmentEndpoint : IEndpoint
 {
@@ -27,7 +27,10 @@ public class RecordInstallmentEndpoint : IEndpoint
             Booking? booking = null;
             if (req.BookingId is not null)
             {
-                booking = await db.Bookings.Include(b => b.Course).FirstOrDefaultAsync(b => b.Id == req.BookingId);
+                booking = await db.Bookings
+                    .Include(b => b.Course)
+                    .Include(b => b.Group)
+                    .FirstOrDefaultAsync(b => b.Id == req.BookingId);
                 if (booking is null) return Results.NotFound(new { error = "الحجز غير موجود" });
                 // a withdrawn trainee's balance is settled (incl. any refund); new money would corrupt it
                 if (booking.Status == TraineeStatus.Withdrawn)
@@ -63,7 +66,8 @@ public class RecordInstallmentEndpoint : IEndpoint
             await db.SaveChangesAsync();
             return Results.Created($"/api/installments/{payment.Id}",
                 new InstallmentDto(payment.Id, payment.BookingId, payment.TraineeName, payment.Phone, payment.CourseName,
-                    payment.TransferMethodName, payment.Amount, payment.PaidOn.ToString("yyyy-MM-dd")));
+                    booking?.Group?.Name, payment.TransferMethodName, payment.Amount, payment.Currency.ToString(),
+                    payment.PaidOn.ToString("yyyy-MM-dd"), me.FullName()));
         }).RequireAnyUser().WithTags("Installments");
 }
 
@@ -94,13 +98,60 @@ public class DeleteInstallmentEndpoint : IEndpoint
 public class ListInstallmentsEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/installments", async (AcademyDbContext db, DateOnly? from, DateOnly? to) =>
+        app.MapGet("/api/installments", async (
+            AcademyDbContext db,
+            DateOnly? from,
+            DateOnly? to,
+            string? transferMethod,
+            string? courseName,
+            string? groupName,
+            string? search) =>
         {
-            var q = db.InstallmentPayments.AsQueryable();
+            var q = db.InstallmentPayments
+                .Include(p => p.Booking)
+                    .ThenInclude(b => b!.Group)
+                .Include(p => p.Booking)
+                    .ThenInclude(b => b!.Course)
+                .AsQueryable();
+
             if (from is not null) q = q.Where(p => p.PaidOn >= from);
             if (to is not null) q = q.Where(p => p.PaidOn <= to);
-            var list = await q.OrderByDescending(p => p.CreatedAt).ToListAsync();
-            return Results.Ok(list.Select(p => new InstallmentDto(p.Id, p.BookingId, p.TraineeName, p.Phone,
-                p.CourseName, p.TransferMethodName, p.Amount, p.PaidOn.ToString("yyyy-MM-dd"))));
+            if (!string.IsNullOrWhiteSpace(transferMethod))
+                q = q.Where(p => p.TransferMethodName == transferMethod);
+            if (!string.IsNullOrWhiteSpace(courseName))
+                q = q.Where(p => p.CourseName == courseName || (p.Booking != null && p.Booking.Course != null && p.Booking.Course.Name == courseName));
+            if (!string.IsNullOrWhiteSpace(groupName))
+                q = q.Where(p => p.Booking != null && p.Booking.Group != null && p.Booking.Group.Name == groupName);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.Trim().ToLower();
+                q = q.Where(p => p.TraineeName.ToLower().Contains(s)
+                              || (p.Phone != null && p.Phone.Contains(s))
+                              || (p.CourseName != null && p.CourseName.ToLower().Contains(s))
+                              || (p.TransferMethodName != null && p.TransferMethodName.ToLower().Contains(s)));
+            }
+
+            var users = await db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName);
+            var list = await q.OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.CreatedAt).ToListAsync();
+
+            return Results.Ok(list.Select(p =>
+            {
+                var byName = p.ByUserId.HasValue && users.TryGetValue(p.ByUserId.Value, out var un) ? un : null;
+                var grp = p.Booking?.Group?.Name;
+                var crs = p.CourseName ?? p.Booking?.Course?.Name;
+                return new InstallmentDto(
+                    p.Id,
+                    p.BookingId,
+                    p.TraineeName,
+                    p.Phone,
+                    crs,
+                    grp,
+                    p.TransferMethodName,
+                    p.Amount,
+                    p.Currency.ToString(),
+                    p.PaidOn.ToString("yyyy-MM-dd"),
+                    byName
+                );
+            }));
         }).RequireManager().WithTags("Installments");
 }

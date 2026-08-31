@@ -29,7 +29,7 @@ public class WithdrawCycleTests : IntegrationTestBase
 
     private static MethodReconciliationDto Line(DailyClosingDto closing, string method)
         => closing.Lines.SingleOrDefault(l => l.Method == method)
-           ?? new MethodReconciliationDto(method, "Other", 0, 0, 0, 0, 0, null, 0, "pending");
+           ?? new MethodReconciliationDto(method, "Other", 0, 0, 0, 0, 0, 0, null, 0, "pending");
 
     private static async Task<TraineeDto> ReadAsync(HttpResponseMessage res)
     {

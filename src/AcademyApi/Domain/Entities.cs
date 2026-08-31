@@ -23,6 +23,9 @@ public class AppUser
     /// for a net deduction) for the month actually being paid. 0 = no salary.
     /// </summary>
     public decimal MonthlySalary { get; set; }
+
+    // Manager-specific: Transfer methods assigned to this manager (for cash validation)
+    public List<TransferMethod> AssignedTransferMethods { get; set; } = new List<TransferMethod>();
 }
 
 public class Course

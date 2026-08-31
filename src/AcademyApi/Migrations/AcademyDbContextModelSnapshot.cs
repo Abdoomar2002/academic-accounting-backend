@@ -809,6 +809,21 @@ namespace AcademyApi.Migrations
                     b.ToTable("TransferMethods");
                 });
 
+            modelBuilder.Entity("AppUserTransferMethod", b =>
+                {
+                    b.Property<Guid>("AppUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssignedTransferMethodsId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("AppUserId", "AssignedTransferMethodsId");
+
+                    b.HasIndex("AssignedTransferMethodsId");
+
+                    b.ToTable("ManagerTransferMethods", (string)null);
+                });
+
             modelBuilder.Entity("AcademyApi.Domain.AppUser", b =>
                 {
                     b.HasOne("AcademyApi.Domain.AppUser", "TeamLeader")
@@ -940,6 +955,21 @@ namespace AcademyApi.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("AppUserTransferMethod", b =>
+                {
+                    b.HasOne("AcademyApi.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("AppUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AcademyApi.Domain.TransferMethod", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedTransferMethodsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AcademyApi.Domain.Booking", b =>

@@ -47,6 +47,11 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
             e.HasOne(x => x.TeamLeader).WithMany()
                 .HasForeignKey(x => x.TeamLeaderId).OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(x => x.TeamLeaderId);
+
+            // Manager transfer methods assignment (many-to-many)
+            e.HasMany(u => u.AssignedTransferMethods)
+                .WithMany()
+                .UsingEntity(j => j.ToTable("ManagerTransferMethods"));
         });
 
         b.Entity<Course>().HasIndex(x => x.Name).IsUnique();

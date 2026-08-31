@@ -42,6 +42,22 @@ internal static class UserMapping
             return (false, "المستخدم المختار ليس قائد فريق", null);
         return (true, null, requested);
     }
+
+    public static Role GetRoleFromClaims(ClaimsPrincipal user)
+    {
+        var roleClaim = user.FindFirst(c => c.Type == "role") ?? user.FindFirst(c => c.Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (roleClaim != null && Enum.TryParse<Role>(roleClaim.Value, true, out var role))
+            return role;
+        return Role.Cs; // default fallback
+    }
+
+    public static Guid? GetUserIdFromClaims(ClaimsPrincipal user)
+    {
+        var userIdClaim = user.FindFirst(c => c.Type == "sub") ?? user.FindFirst(c => c.Type == "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier");
+        if (userIdClaim != null && Guid.TryParse(userIdClaim.Value, out var userId))
+            return userId;
+        return null;
+    }
 }
 
 public class ListUsersEndpoint : IEndpoint
@@ -168,4 +184,57 @@ public class DeleteUserEndpoint : IEndpoint
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).RequireAdmin().WithTags("Users");
+
+    // Transfer method assignment endpoints
+    public class GetUserTransferMethodsEndpoint : IEndpoint
+    {
+        public void Map(IEndpointRouteBuilder app) =>
+            app.MapGet("/api/users/{id:guid}/transfer-methods", async (Guid id, AcademyDbContext db, ClaimsPrincipal me) =>
+            {
+                // Users can see their own transfer methods, admins can see anyone's
+                var currentUserId = UserMapping.GetUserIdFromClaims(me);
+                if (currentUserId == null || (currentUserId != id && !UserMapping.IsAdminLevel(UserMapping.GetRoleFromClaims(me))))
+                    return Results.Forbid();
+
+                var user = await db.Users.Include(u => u.AssignedTransferMethods)
+                    .FirstOrDefaultAsync(u => u.Id == id);
+                if (user is null) return Results.NotFound();
+
+                return Results.Ok(user.AssignedTransferMethods
+                    .Select(t => new { t.Id, t.Name, t.Type, t.InitialBalance })
+                    .ToList());
+            })
+            .RequireAnyUser().WithTags("Users");
+    }
+
+    public class AssignUserTransferMethodsEndpoint : IEndpoint
+    {
+        public void Map(IEndpointRouteBuilder app) =>
+            app.MapPut("/api/users/{id:guid}/transfer-methods", async (Guid id, List<Guid> transferMethodIds, AcademyDbContext db, ClaimsPrincipal me) =>
+            {
+                // Only admins can assign transfer methods to users
+                if (!UserMapping.IsAdminLevel(UserMapping.GetRoleFromClaims(me)))
+                    return Results.Forbid();
+
+                var user = await db.Users.Include(u => u.AssignedTransferMethods)
+                    .FirstOrDefaultAsync(u => u.Id == id);
+                if (user is null) return Results.NotFound();
+
+                // Validate that all transfer method IDs exist
+                var transferMethods = await db.TransferMethods
+                    .Where(tm => transferMethodIds.Contains(tm.Id))
+                    .ToListAsync();
+
+                if (transferMethods.Count != transferMethodIds.Count)
+                    return Results.BadRequest(new { error = "بعض طرق التحويل غير موجودة" });
+
+                // Clear current assignments and add new ones
+                user.AssignedTransferMethods.Clear();
+                user.AssignedTransferMethods.AddRange(transferMethods);
+
+                await db.SaveChangesAsync();
+                return Results.Ok(new { message = "تم تعيين طرق التحويل بنجاح" });
+            })
+            .RequireAdmin().WithTags("Users");
+    }
 }
