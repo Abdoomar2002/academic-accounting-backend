@@ -133,7 +133,7 @@ public class Booking
     /// <summary>Enrollment kind: current group / old group / recorded lectures.</summary>
     public RegistrationType RegistrationType { get; set; } = RegistrationType.Current;
 
-    /// <summary>Where this trainee came from (page / ads / walk-in) — affects the salaried fee.</summary>
+    /// <summary>Where this trainee came from (page / ads / referrals / walk-in) — affects the salaried fee.</summary>
     public LeadSource LeadSource { get; set; } = LeadSource.Normal;
     public string? TraineeSource { get; set; }
 

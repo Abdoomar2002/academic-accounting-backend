@@ -117,6 +117,23 @@ try
                 await db.Database.EnsureCreatedAsync();
             await DbSeeder.SeedAsync(db);
             logger.LogInformation("Startup database migrate + seed completed successfully.");
+            var fileLogger = scope.ServiceProvider.GetRequiredService<SectionFileLogger>();
+            var connection = db.Database.GetDbConnection();
+            fileLogger.WriteJson("lifecycle", new
+            {
+                timestampUtc = DateTimeOffset.UtcNow,
+                eventName = "application-started",
+                environment = app.Environment.EnvironmentName,
+                database = new { dataSource = connection.DataSource, name = connection.Database },
+                migrations = await db.Database.GetAppliedMigrationsAsync(),
+                state = new
+                {
+                    bookings = await db.Bookings.CountAsync(), users = await db.Users.CountAsync(),
+                    courses = await db.Courses.CountAsync(), groups = await db.Groups.CountAsync(),
+                    installments = await db.InstallmentPayments.CountAsync(),
+                    auditRows = await db.AuditLogs.CountAsync(),
+                },
+            });
         }
         catch (Exception ex)
         {

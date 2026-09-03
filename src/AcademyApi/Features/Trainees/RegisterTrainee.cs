@@ -27,7 +27,7 @@ public record RegisterTraineeRequest(
     string? InstallmentDueDate,
     List<CsShareInput>? CsShares,
     RegistrationType? RegistrationType,
-    /// <summary>Lead origin: 0 = walk-in, 1 = ads, 2 = page.</summary>
+    /// <summary>Lead origin: 0 = walk-in, 1 = ads, 2 = page, 3 = referrals.</summary>
     LeadSource? LeadSource,
     string? TraineeSource,
     /// <summary>Register the trainee straight into the postponed record (no live group seat).</summary>

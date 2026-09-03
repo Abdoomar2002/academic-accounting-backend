@@ -18,7 +18,9 @@ namespace AcademyApi.Features.Incomes
             {
                 if (string.IsNullOrWhiteSpace(req.Type)) return Results.BadRequest(new { error = "نوع الدخل مطلوب" });
                 if (req.Amount <= 0) return Results.BadRequest(new { error = "المبلغ مطلوب" });
-                if (string.IsNullOrWhiteSpace(req.AccountName)) return Results.BadRequest(new { error = "الحساب المودع فيه مطلوب" });
+                if (req.TransferMethodId is null) return Results.BadRequest(new { error = "طريقة التحويل مطلوبة" });
+                var method = await db.TransferMethods.FindAsync(req.TransferMethodId.Value);
+                if (method is null) return Results.BadRequest(new { error = "طريقة التحويل غير موجودة" });
 
                 var i = new Income
                 {
@@ -27,7 +29,8 @@ namespace AcademyApi.Features.Incomes
                     Amount = req.Amount,
                     Currency = req.Currency,
                     TransferMethodId = req.TransferMethodId,
-                    AccountName = req.AccountName,
+                    // Never trust the free-text account name; managers may select only a catalogued transfer method.
+                    AccountName = method.Name,
                     Date = req.Date == default ? DateOnly.FromDateTime(DateTime.Today) : req.Date,
                     ByUserId = me.Id(),
                 };
@@ -50,7 +53,7 @@ namespace AcademyApi.Features.Incomes
                 var list = await q.OrderByDescending(e => e.CreatedAt).ToListAsync();
                 return Results.Ok(list.Select(e => new IncomeDto(e.Id, e.Type, e.Description, e.Amount,
                     e.Currency.ToString(), e.AccountName, e.Date.ToString("yyyy-MM-dd"), null)));
-            }).RequireAdmin().WithTags("Incomes");
+            }).RequireManager().WithTags("Incomes");
     }
 
     public class DeleteIncomeEndpoint : IEndpoint

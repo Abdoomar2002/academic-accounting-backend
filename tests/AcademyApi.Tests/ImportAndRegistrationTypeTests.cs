@@ -318,4 +318,50 @@ public class ImportAndRegistrationTypeTests : IntegrationTestBase
         var line = after.Lines.Single(l => l.Method == method);
         Assert.Equal(beforeAmount + 4500m, line.TotalIncoming); // money is on a real account
     }
+
+    [Fact]
+    public async Task Full_import_validates_and_preserves_partial_payment_fields()
+    {
+        var admin = await ClientAsAsync("admin");
+        var course = await FirstCourseNameAsync(admin);
+        var method = await FirstMethodNameAsync(admin);
+        var phone = "01000000991";
+        var row = new
+        {
+            name = "Full sheet trainee", phone, phone2 = "01100000991", courseName = course,
+            totalPrice = 5000m, paidAmount = 2000m, paidStatus = "Partial", transferName = method,
+            currency = "Egp", discountPct = 10, discountReason = "Campaign", wantsCert = false,
+            marketerName = "Sheet marketer", notes = "Sheet notes", installmentDueDate = "2026-10-15",
+            registrationType = "Recorded", leadSource = "Referrals", traineeSource = "Facebook",
+            status = "Active", businessDate = "2026-09-01",
+        };
+
+        var validation = await admin.PostAsJsonAsync("/api/trainees/import/validate", new { rows = new[] { row } });
+        validation.EnsureSuccessStatusCode();
+        Assert.True((await validation.Content.ReadFromJsonAsync<ImportValidationResult>())!.Valid);
+
+        (await admin.PostAsJsonAsync("/api/trainees/import", new { rows = new[] { row } })).EnsureSuccessStatusCode();
+        var imported = (await admin.GetFromJsonAsync<List<TraineeDto>>("/api/trainees"))!.Single(t => t.Phone1 == phone);
+        Assert.Equal(5000m, imported.TotalPrice);
+        Assert.Equal(2000m, imported.PaidAmount);
+        Assert.Equal(3000m, imported.Remaining);
+        Assert.Equal("Installment", imported.PayType);
+        Assert.Equal("Recorded", imported.RegistrationType);
+        Assert.Equal("Referrals", imported.LeadSource);
+        Assert.Equal("2026-09-01", imported.BusinessDate);
+    }
+
+    [Fact]
+    public async Task Validation_rejects_payment_status_that_disagrees_with_amounts()
+    {
+        var admin = await ClientAsAsync("admin");
+        var result = await admin.PostAsJsonAsync("/api/trainees/import/validate", new
+        {
+            rows = new[] { new { name = "Mismatch", phone = "01000000992", courseName = await FirstCourseNameAsync(admin), totalPrice = 5000m, paidAmount = 0m, paidStatus = "Paid" } },
+        });
+        result.EnsureSuccessStatusCode();
+        var check = (await result.Content.ReadFromJsonAsync<ImportValidationResult>())!;
+        Assert.False(check.Valid);
+        Assert.Contains(check.Issues, i => i.Field == "paidStatus");
+    }
 }

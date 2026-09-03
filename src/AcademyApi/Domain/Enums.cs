@@ -14,7 +14,7 @@ public enum Role
     TeamLeader = 5,
     /// <summary>
     /// Customer service on a salaried package: a fixed monthly salary plus a per-booking fee that
-    /// depends on where the lead came from (page leads pay less than ads/walk-in).
+    /// depends on where the lead came from (page leads pay less than ads, referrals, or walk-in).
     /// </summary>
     SalariedCs = 6,
 }
@@ -27,6 +27,8 @@ public enum LeadSource
     Ads = 1,
     /// <summary>Came through the academy's own page, so it earns the reduced fee.</summary>
     Page = 2,
+    /// <summary>Came through a referral or recommendation.</summary>
+    Referrals = 3,
 }
 
 public enum PayType

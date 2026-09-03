@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AcademyApi.Common;
 using AcademyApi.Domain;
 using AcademyApi.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace AcademyApi.Infrastructure.Logging;
 
@@ -48,6 +49,9 @@ public class RequestAuditMiddleware(RequestDelegate next, SectionFileLogger file
             payload = PasswordField.Replace(payload, "$1***$2");
             if (payload.Length > MaxPayloadChars) payload = payload[..MaxPayloadChars] + "…";
         }
+        var entityBefore = HttpMethods.IsDelete(method)
+            ? await CaptureDeletedEntityAsync(section, segments)
+            : null;
 
         var sw = Stopwatch.StartNew();
         try
@@ -63,8 +67,12 @@ public class RequestAuditMiddleware(RequestDelegate next, SectionFileLogger file
             files.Write(section, line);
             files.Write("errors", line);
             if (isMutation && !isAuth)
+            {
                 await SaveAuditAsync(context, section, segments, 500, sw.ElapsedMilliseconds, payload,
                     $"{ex.GetType().Name}: {ex.Message}");
+                await WriteStructuredAsync(context, section, segments, 500, sw.ElapsedMilliseconds, payload,
+                    $"{ex.GetType().Name}: {ex.Message}", entityBefore);
+            }
             throw;
         }
         sw.Stop();
@@ -79,7 +87,99 @@ public class RequestAuditMiddleware(RequestDelegate next, SectionFileLogger file
                                   (payload.Length > 0 ? $"\n  payload: {payload}" : ""));
 
         if (isMutation && !isAuth)
+        {
             await SaveAuditAsync(context, section, segments, status, sw.ElapsedMilliseconds, payload, null);
+            await WriteStructuredAsync(context, section, segments, status, sw.ElapsedMilliseconds, payload, null, entityBefore);
+        }
+    }
+
+    private async Task WriteStructuredAsync(HttpContext context, string section, string[] segments,
+        int status, long ms, string payload, string? error, object? entityBefore)
+    {
+        try
+        {
+            object? state = null;
+            string database = "unavailable", dataSource = "unavailable";
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AcademyDbContext>();
+            var connection = db.Database.GetDbConnection();
+            database = connection.Database;
+            dataSource = connection.DataSource;
+            if (status < 300)
+            {
+                // A compact after-state makes mass deletion/reset incidents immediately visible.
+                state = new
+                {
+                    bookings = await db.Bookings.CountAsync(),
+                    activeBookings = await db.Bookings.CountAsync(b => b.Status == TraineeStatus.Active),
+                    postponedBookings = await db.Bookings.CountAsync(b => b.Status == TraineeStatus.Postponed),
+                    withdrawnBookings = await db.Bookings.CountAsync(b => b.Status == TraineeStatus.Withdrawn),
+                    installments = await db.InstallmentPayments.CountAsync(),
+                    incomes = await db.Incomes.CountAsync(),
+                    expenses = await db.Expenses.CountAsync(),
+                };
+            }
+            files.WriteJson("audit", new
+            {
+                timestampUtc = DateTimeOffset.UtcNow,
+                traceId = context.TraceIdentifier,
+                method = context.Request.Method,
+                path = context.Request.Path.Value,
+                section,
+                action = ActionOf(context, segments),
+                entityId = segments.FirstOrDefault(s => Guid.TryParse(s, out _)),
+                statusCode = status,
+                durationMs = ms,
+                actor = new
+                {
+                    id = context.User.Id(), username = context.User.Identity?.Name,
+                    fullName = context.User.FullName(), role = context.User.FindFirstValue(ClaimTypes.Role),
+                    ip = context.Connection.RemoteIpAddress?.ToString(),
+                },
+                database = new { dataSource, name = database },
+                payload = payload.Length == 0 ? null : payload,
+                entityBefore,
+                error,
+                stateAfter = state,
+            });
+        }
+        catch (Exception ex)
+        {
+            files.Write("errors", $"[{DateTimeOffset.UtcNow:o}] STRUCTURED AUDIT WRITE FAILED for {context.Request.Path}: {ex}");
+        }
+    }
+
+    private async Task<object?> CaptureDeletedEntityAsync(string section, string[] segments)
+    {
+        var idText = segments.FirstOrDefault(s => Guid.TryParse(s, out _));
+        if (!Guid.TryParse(idText, out var id)) return null;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AcademyDbContext>();
+            if (section == "trainees")
+                return await db.Bookings.AsNoTracking().Where(b => b.Id == id).Select(b => new
+                {
+                    entity = "Booking", b.Id, b.Name, b.Phone1, b.Phone2,
+                    course = b.Course != null ? b.Course.Name : null,
+                    group = b.Group != null ? b.Group.Name : null,
+                    b.TotalPrice, b.PaidAmount, b.Remaining, status = b.Status.ToString(), b.BusinessDate,
+                }).FirstOrDefaultAsync();
+            if (section == "courses")
+                return await db.Courses.AsNoTracking().Where(x => x.Id == id)
+                    .Select(x => new { entity = "Course", x.Id, x.Name }).FirstOrDefaultAsync();
+            if (section == "groups")
+                return await db.Groups.AsNoTracking().Where(x => x.Id == id)
+                    .Select(x => new { entity = "Group", x.Id, x.Name, x.CourseId }).FirstOrDefaultAsync();
+            if (section == "transfer-methods")
+                return await db.TransferMethods.AsNoTracking().Where(x => x.Id == id)
+                    .Select(x => new { entity = "TransferMethod", x.Id, x.Name, x.Type }).FirstOrDefaultAsync();
+        }
+        catch (Exception ex)
+        {
+            files.Write("errors", $"[{DateTimeOffset.UtcNow:o}] PRE-DELETE SNAPSHOT FAILED for {section}/{id}: {ex.Message}");
+        }
+        return null;
     }
 
     private static string ActionOf(HttpContext context, string[] segments)

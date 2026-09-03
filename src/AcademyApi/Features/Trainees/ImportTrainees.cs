@@ -6,10 +6,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AcademyApi.Features.Trainees;
 
-/// <summary>One Excel row: name, phone, amount paid, payment method, CS name, course, group.</summary>
+/// <summary>A complete trainee registration row parsed from the uploaded workbook.</summary>
 public record ImportTraineeRow(
-    string Name, string Phone, decimal Amount,
-    string? TransferName, string? CsName, string CourseName, string? GroupName);
+    string Name, string Phone, string? Phone2, string CourseName, string? GroupName,
+    decimal TotalPrice, decimal PaidAmount, string? PaidStatus, string? TransferName,
+    string? Currency, int DiscountPct, string? DiscountReason,
+    bool WantsCert, decimal CertFee, string? CertificateName,
+    string? MarketerName, string? CsName, string? Notes, string? InstallmentDueDate,
+    string? RegistrationType, string? LeadSource, string? TraineeSource,
+    string? Status, string? StatusNote, string? BusinessDate,
+    // Backward compatibility for sheets/clients made before full-price and paid-price were split.
+    decimal Amount)
+{
+    public decimal EffectiveTotalPrice => TotalPrice > 0 ? TotalPrice : Amount;
+    public decimal EffectivePaidAmount => TotalPrice > 0 ? PaidAmount : Amount;
+}
 
 public record ImportTraineesRequest(List<ImportTraineeRow> Rows);
 
@@ -59,6 +70,7 @@ public static class ImportLogic
         var groups = await db.Groups.Include(g => g.Course)
             .Select(g => new { g.Name, CourseName = g.Course!.Name }).ToListAsync();
         var methods = await db.TransferMethods.Select(t => t.Name).ToListAsync();
+        var certificates = await db.CertificateTypes.Select(t => t.Name).ToListAsync();
         var userNames = await db.Users.Select(u => u.FullName).ToListAsync();
         var existing = await db.Bookings.Include(b => b.Course)
             .Select(b => new { b.Phone1, CourseName = b.Course!.Name }).ToListAsync();
@@ -77,13 +89,40 @@ public static class ImportLogic
             var group = (r.GroupName ?? "").Trim();
             var method = (r.TransferName ?? "").Trim();
             var cs = (r.CsName ?? "").Trim();
+            var paidStatus = (r.PaidStatus ?? "").Trim();
 
             if (name.Length == 0) issues.Add(new(n, "name", "الاسم مطلوب"));
             if (phone.Length == 0) issues.Add(new(n, "phone", "رقم الموبايل مطلوب"));
-            if (r.Amount < 0) issues.Add(new(n, "amount", "المبلغ لا يمكن أن يكون بالسالب"));
+            var totalPrice = r.EffectiveTotalPrice;
+            var paidAmount = r.EffectivePaidAmount;
+            if (totalPrice < 0) issues.Add(new(n, "totalPrice", "السعر الإجمالي لا يمكن أن يكون بالسالب"));
+            if (paidAmount < 0) issues.Add(new(n, "paidAmount", "المبلغ المدفوع لا يمكن أن يكون بالسالب"));
+            if (paidAmount > totalPrice) issues.Add(new(n, "paidAmount", "المبلغ المدفوع لا يمكن أن يتجاوز السعر الإجمالي"));
+            if (r.DiscountPct is < 0 or > 100) issues.Add(new(n, "discountPct", "نسبة الخصم يجب أن تكون بين 0 و100"));
+            if (r.CertFee < 0) issues.Add(new(n, "certFee", "رسوم الشهادة لا يمكن أن تكون بالسالب"));
+
+            var computedPayment = paidAmount <= 0 ? "Unpaid" : paidAmount < totalPrice ? "Partial" : "Paid";
+            if (paidStatus.Length > 0 && !PaymentStatusMatches(paidStatus, computedPayment))
+                issues.Add(new(n, "paidStatus", $"حالة الدفع لا تطابق المبالغ — الحالة الصحيحة: {PaymentStatusArabic(computedPayment)}"));
+            if (computedPayment == "Partial" && string.IsNullOrWhiteSpace(r.InstallmentDueDate))
+                issues.Add(new(n, "installmentDueDate", "موعد القسط مطلوب عند الدفع الجزئي"));
+            if (!string.IsNullOrWhiteSpace(r.InstallmentDueDate) && !DateOnly.TryParse(r.InstallmentDueDate, out _))
+                issues.Add(new(n, "installmentDueDate", "موعد القسط غير صالح (استخدم yyyy-MM-dd)"));
+            if (!string.IsNullOrWhiteSpace(r.BusinessDate) && !DateOnly.TryParse(r.BusinessDate, out _))
+                issues.Add(new(n, "businessDate", "تاريخ التسجيل غير صالح (استخدم yyyy-MM-dd)"));
+            if (!TryEnum<Currency>(r.Currency, out _)) issues.Add(new(n, "currency", "العملة غير صالحة (EGP أو USD)"));
+            if (!TryEnum<RegistrationType>(r.RegistrationType, out _)) issues.Add(new(n, "registrationType", "نوع التسجيل غير صالح (Current أو OldGroup أو Recorded)"));
+            if (!TryEnum<LeadSource>(r.LeadSource, out _)) issues.Add(new(n, "leadSource", "مصدر العميل غير صالح (Normal أو Ads أو Page أو Referrals)"));
+            if (!TryStatus(r.Status, out var traineeStatus)) issues.Add(new(n, "status", "حالة المتدرب غير صالحة (Active أو Postponed)"));
+            else if (traineeStatus == TraineeStatus.Postponed && string.IsNullOrWhiteSpace(r.StatusNote))
+                issues.Add(new(n, "statusNote", "سبب التأجيل مطلوب للمتدرب المؤجل"));
+
+            var certificate = (r.CertificateName ?? "").Trim();
+            if (certificate.Length > 0 && !certificates.Contains(certificate, StringComparer.OrdinalIgnoreCase))
+                issues.Add(new(n, "certificateName", $"نوع الشهادة \"{certificate}\" غير موجود في النظام"));
 
             // money must land on a real, already-approved account
-            if (r.Amount > 0 && method.Length == 0)
+            if (paidAmount > 0 && method.Length == 0)
                 issues.Add(new(n, "transferName", "طريقة الدفع مطلوبة لأن هناك مبلغاً مدفوعاً"));
             else if (method.Length > 0 && !methods.Contains(method, StringComparer.OrdinalIgnoreCase))
                 issues.Add(new(n, "transferName",
@@ -132,6 +171,31 @@ public static class ImportLogic
         return new ImportValidationResult(issues.Count == 0, rows.Count, issues, warnings,
             coursesToCreate, groupsToCreate);
     }
+
+    public static bool TryEnum<T>(string? value, out T result) where T : struct, Enum
+    {
+        var text = string.IsNullOrWhiteSpace(value) ? Enum.GetNames<T>()[0] : value.Trim();
+        return Enum.TryParse(text, true, out result) && Enum.IsDefined(result);
+    }
+
+    public static bool TryStatus(string? value, out TraineeStatus result)
+    {
+        var text = string.IsNullOrWhiteSpace(value) ? nameof(TraineeStatus.Active) : value.Trim();
+        if (text.Equals("حالي", StringComparison.OrdinalIgnoreCase)) text = nameof(TraineeStatus.Active);
+        if (text.Equals("مؤجل", StringComparison.OrdinalIgnoreCase)) text = nameof(TraineeStatus.Postponed);
+        return Enum.TryParse(text, true, out result) && result is TraineeStatus.Active or TraineeStatus.Postponed;
+    }
+
+    private static bool PaymentStatusMatches(string value, string expected) =>
+        value.Equals(expected, StringComparison.OrdinalIgnoreCase) ||
+        (expected == "Paid" && value is "مدفوع" or "مدفوع بالكامل") ||
+        (expected == "Partial" && value is "جزئي" or "مدفوع جزئياً") ||
+        (expected == "Unpaid" && value is "غير مدفوع" or "لم يدفع");
+
+    private static string PaymentStatusArabic(string value) => value switch
+    {
+        "Paid" => "مدفوع بالكامل", "Partial" => "مدفوع جزئياً", _ => "غير مدفوع",
+    };
 }
 
 /// <summary>Dry run: reports issues/warnings and what would be created. Writes nothing.</summary>
@@ -169,6 +233,7 @@ public class ImportTraineesEndpoint : IEndpoint
             var courses = await db.Courses.ToListAsync();
             var groups = await db.Groups.Include(g => g.Course).ToListAsync();
             var methods = await db.TransferMethods.ToListAsync();
+            var certificates = await db.CertificateTypes.ToListAsync();
             int newCourses = 0, newGroups = 0;
 
             foreach (var r in req.Rows)
@@ -212,24 +277,46 @@ public class ImportTraineesEndpoint : IEndpoint
                 var notes = "مستورد من ملف Excel";
                 if (csUser is null && !string.IsNullOrEmpty(csName)) notes += $" — خدمة العملاء بالملف: {csName}";
 
+                ImportLogic.TryEnum<Currency>(r.Currency, out var currency);
+                ImportLogic.TryEnum<RegistrationType>(r.RegistrationType, out var registrationType);
+                ImportLogic.TryEnum<LeadSource>(r.LeadSource, out var leadSource);
+                ImportLogic.TryStatus(r.Status, out var status);
+                var certName = r.CertificateName?.Trim();
+                var cert = string.IsNullOrEmpty(certName) ? null : certificates.First(c => c.Name.Equals(certName, StringComparison.OrdinalIgnoreCase));
+                var totalPrice = r.EffectiveTotalPrice;
+                var paidAmount = r.EffectivePaidAmount;
+                var remaining = Math.Max(0, totalPrice - paidAmount);
+                var businessDate = string.IsNullOrWhiteSpace(r.BusinessDate)
+                    ? DateOnly.FromDateTime(DateTime.Today) : DateOnly.Parse(r.BusinessDate);
                 var booking = new Booking
                 {
                     Name = r.Name.Trim(),
                     Phone1 = r.Phone.Trim(),
+                    Phone2 = r.Phone2?.Trim(),
                     Course = course,
                     Group = group,
                     TransferMethod = method,
-                    Currency = Currency.Egp,
-                    PayType = PayType.Full,
-                    TotalPrice = r.Amount,
-                    OriginalPrice = r.Amount,
-                    PaidAmount = r.Amount,
-                    Remaining = 0,
-                    Status = TraineeStatus.Active,
-                    RegistrationType = RegistrationType.OldGroup, // sheet imports are historical enrollments
-                    MarketerName = "استيراد Excel",
-                    Notes = notes,
-                    BusinessDate = DateOnly.FromDateTime(DateTime.Today),
+                    Currency = currency,
+                    PayType = remaining > 0 ? PayType.Installment : PayType.Full,
+                    TotalPrice = totalPrice,
+                    OriginalPrice = totalPrice,
+                    PaidAmount = paidAmount,
+                    Remaining = remaining,
+                    DiscountPct = r.DiscountPct,
+                    DiscountReason = r.DiscountReason?.Trim(),
+                    WantsCert = r.WantsCert || cert is not null,
+                    CertFee = r.CertFee,
+                    CertificateTypeId = cert?.Id,
+                    CertName = cert?.Name,
+                    InstallmentDueDate = remaining > 0 ? r.InstallmentDueDate?.Trim() : null,
+                    Status = status,
+                    StatusNote = r.StatusNote?.Trim(),
+                    RegistrationType = registrationType,
+                    LeadSource = leadSource,
+                    TraineeSource = r.TraineeSource?.Trim(),
+                    MarketerName = string.IsNullOrWhiteSpace(r.MarketerName) ? "استيراد Excel" : r.MarketerName.Trim(),
+                    Notes = string.IsNullOrWhiteSpace(r.Notes) ? notes : $"{r.Notes.Trim()} — {notes}",
+                    BusinessDate = businessDate,
                     AddedByUserId = meId,
                 };
                 if (ownerId is { } oid)
@@ -238,6 +325,12 @@ public class ImportTraineesEndpoint : IEndpoint
                     booking.CsName = userNames.TryGetValue(oid, out var n) ? n : csName ?? "";
                 }
                 db.Bookings.Add(booking);
+                if (status == TraineeStatus.Postponed)
+                    db.BookingStatusChanges.Add(new BookingStatusChange
+                    {
+                        Booking = booking, FromStatus = TraineeStatus.Active, ToStatus = TraineeStatus.Postponed,
+                        Reason = booking.StatusNote, Stance = "مؤجل عند الاستيراد", ChangedByUserId = meId,
+                    });
             }
 
             await db.SaveChangesAsync(); // one transaction — the whole sheet lands or nothing does

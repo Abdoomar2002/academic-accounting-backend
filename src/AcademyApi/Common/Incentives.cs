@@ -20,8 +20,8 @@ public static class IncentiveRules
     public const decimal SalariedCsPageFee = 30m;
 
     /// <summary>
-    /// Per-booking fee for a registrar. The salaried package pays the standard fee for walk-in
-    /// and ads leads but a reduced one for page leads; every other role is unaffected.
+    /// Per-booking fee for a registrar. The salaried package pays the standard fee for walk-in,
+    /// ads, and referral leads but a reduced one for page leads; every other role is unaffected.
     /// </summary>
     public static decimal FeeFor(Role role, LeadSource source) =>
         role == Role.SalariedCs && source == LeadSource.Page ? SalariedCsPageFee : BookingFee;

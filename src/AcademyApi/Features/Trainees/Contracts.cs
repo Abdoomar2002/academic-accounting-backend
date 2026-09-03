@@ -43,7 +43,7 @@ public record TraineeDto(
     string RegistrationType,
     /// <summary>True once this booking's commission has been paid out in a settlement run.</summary>
     bool CommissionPaid,
-    /// <summary>Lead origin: "Normal" | "Ads" | "Page".</summary>
+    /// <summary>Lead origin: "Normal" | "Ads" | "Page" | "Referrals".</summary>
     string LeadSource,
     string? TraineeSource,
     /// <summary>Day the certificate was added after registration (yyyy-MM-dd); null if it came with the booking.</summary>

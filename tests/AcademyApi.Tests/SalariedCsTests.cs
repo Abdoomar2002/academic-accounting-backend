@@ -11,7 +11,7 @@ namespace AcademyApi.Tests;
 
 /// <summary>
 /// The salaried customer-service package: a fixed 3000 per period plus a per-booking fee that
-/// depends on the lead source — 80 for walk-in/ads, 30 for leads that came through the page.
+/// depends on the lead source — 80 for walk-in/ads/referrals, 30 for leads from the page.
 /// </summary>
 public class SalariedCsTests : IntegrationTestBase
 {
@@ -21,6 +21,7 @@ public class SalariedCsTests : IntegrationTestBase
     private const int Normal = 0;
     private const int Ads = 1;
     private const int Page = 2;
+    private const int Referrals = 3;
 
     private static async Task<UserDto> CreateUserAsync(HttpClient admin, string username, string fullName, int role,
         decimal monthlySalary = 0m)
@@ -65,6 +66,7 @@ public class SalariedCsTests : IntegrationTestBase
     [InlineData(Normal, "Normal")]
     [InlineData(Ads, "Ads")]
     [InlineData(Page, "Page")]
+    [InlineData(Referrals, "Referrals")]
     public async Task The_lead_source_is_stored_on_the_booking(int source, string expected)
     {
         var admin = await ClientAsAsync("admin");
@@ -88,7 +90,8 @@ public class SalariedCsTests : IntegrationTestBase
     [InlineData(Normal, 80)]
     [InlineData(Ads, 80)]
     [InlineData(Page, 30)]
-    public async Task Salaried_cs_earns_80_for_ads_or_walk_in_and_30_for_page(int source, decimal expectedFee)
+    [InlineData(Referrals, 80)]
+    public async Task Salaried_cs_earns_standard_fee_except_for_page_leads(int source, decimal expectedFee)
     {
         var admin = await ClientAsAsync("admin");
         await CreateUserAsync(admin, "sal1", "خدمة براتب", SalariedCsRole);

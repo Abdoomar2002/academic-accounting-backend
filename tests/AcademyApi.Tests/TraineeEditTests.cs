@@ -47,6 +47,17 @@ public class TraineeEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Update_accepts_referrals_as_a_lead_source()
+    {
+        var (c, t) = await NewTraineeAsync(5000, 5000);
+        var response = await c.PutAsJsonAsync($"/api/trainees/{t.Id}", new { leadSource = 3 });
+        response.EnsureSuccessStatusCode();
+
+        var got = (await response.Content.ReadFromJsonAsync<TraineeDto>())!;
+        Assert.Equal("Referrals", got.LeadSource);
+    }
+
+    [Fact]
     public async Task Admin_can_delete_a_booking()
     {
         var (_, t) = await NewTraineeAsync(5000, 5000);
