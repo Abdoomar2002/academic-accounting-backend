@@ -60,9 +60,12 @@ public class RegisterTraineeEndpoint : IEndpoint
             if (cert is null) return Results.BadRequest(new { error = "الشهادة الدولية المختارة غير موجودة" });
         }
 
-        // CS split: explicit list (must total 100%) or default = the registering user at 100%
+        // CS assignment: total 100% through assignee-count × 100%, or default = registering user at 100%
         var (shares, shareError) = await CsShareLogic.BuildAsync(db, req.CsShares, me.Id());
         if (shareError is not null) return Results.BadRequest(new { error = shareError });
+        var teamUserIds = await TeamLeaderScope.UserIdsAsync(db, me);
+        if (teamUserIds is not null && shares!.Any(s => !teamUserIds.Contains(s.UserId)))
+            return Results.BadRequest(new { error = "يمكن لقائد الفريق توزيع التسجيل على أعضاء فريقه فقط" });
 
         // Registering straight into the postponed record. This is a property of the NEW booking,
         // so any user who may register may do it — unlike postponing an EXISTING trainee, which

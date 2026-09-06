@@ -9,7 +9,8 @@ using Xunit;
 namespace AcademyApi.Tests;
 
 /// <summary>
-/// Booking ↔ customer-service is one-to-many with percentages: the split must total 100%,
+/// Booking ↔ customer-service is one-to-many with independent percentages totalling at least
+/// 100% and at most the number of assigned users × 100%,
 /// every share holder sees the trainee on their dashboard, and incentives are credited
 /// proportionally. No split sent = the registering user owns 100% (old behavior).
 /// </summary>
@@ -60,9 +61,9 @@ public class CsShareTests : IntegrationTestBase
     }
 
     [Theory]
-    [InlineData(60, 50)]  // sum 110
-    [InlineData(40, 40)]  // sum 80
-    public async Task Split_not_totalling_100_is_rejected(int p1, int p2)
+    [InlineData(60, 50)]
+    [InlineData(100, 100)]
+    public async Task Two_person_assignment_from_100_through_200_is_accepted(int p1, int p2)
     {
         var cs = await ClientAsAsync("cs");
         var ids = await UsersByUsernameAsync(cs);
@@ -72,7 +73,57 @@ public class CsShareTests : IntegrationTestBase
             new { userId = ids["cs"], percent = (decimal)p1 },
             new { userId = ids["manager"], percent = (decimal)p2 },
         });
-        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        res.EnsureSuccessStatusCode();
+        var trainee = (await res.Content.ReadFromJsonAsync<TraineeDto>())!;
+        Assert.Equal((decimal)(p1 + p2), trainee.CsShares.Sum(s => s.Percent));
+    }
+
+    [Fact]
+    public async Task Combined_assignment_below_100_is_rejected()
+    {
+        var cs = await ClientAsAsync("cs");
+        var ids = await UsersByUsernameAsync(cs);
+        var course = await cs.FirstCourseIdAsync();
+
+        var below = await cs.RegisterTraineeAsync(course, null, 1000, 1000, csShares: new[]
+        {
+            new { userId = ids["cs"], percent = 40m },
+            new { userId = ids["manager"], percent = 40m },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, below.StatusCode);
+    }
+
+    [Fact]
+    public async Task Three_person_assignment_can_total_300()
+    {
+        var admin = await ClientAsAsync("admin");
+        var ids = await UsersByUsernameAsync(admin);
+        var course = await admin.FirstCourseIdAsync();
+
+        var response = await admin.RegisterTraineeAsync(course, null, 1000, 1000, csShares: new[]
+        {
+            new { userId = ids["cs"], percent = 100m },
+            new { userId = ids["manager"], percent = 100m },
+            new { userId = ids["admin"], percent = 100m },
+        });
+        response.EnsureSuccessStatusCode();
+        var trainee = (await response.Content.ReadFromJsonAsync<TraineeDto>())!;
+        Assert.Equal(300m, trainee.CsShares.Sum(s => s.Percent));
+    }
+
+    [Fact]
+    public async Task An_individual_assignment_above_100_is_rejected()
+    {
+        var cs = await ClientAsAsync("cs");
+        var ids = await UsersByUsernameAsync(cs);
+        var course = await cs.FirstCourseIdAsync();
+
+        var response = await cs.RegisterTraineeAsync(course, null, 1000, 1000, csShares: new[]
+        {
+            new { userId = ids["cs"], percent = 101m },
+            new { userId = ids["manager"], percent = 99m },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -155,24 +206,33 @@ public class CsShareTests : IntegrationTestBase
         Assert.Contains(after.CsShares, s => s.Percent == 30m);
     }
 
-    [Fact]
-    public async Task Incentives_credit_each_user_by_their_percentage()
+    [Theory]
+    [InlineData(75)]
+    [InlineData(100)]
+    public async Task Incentives_credit_each_user_by_their_independent_percentage(int secondPercent)
     {
         var cs = await ClientAsAsync("cs");
         var ids = await UsersByUsernameAsync(cs);
         var course = await cs.FirstCourseIdAsync();
 
-        // one booking paid 1000, split cs 50 / manager 50 → each gets 0.5 booking + 500 collected
+        var before = (await cs.GetFromJsonAsync<List<UserIncentiveDto>>("/api/incentives/leaderboard"))!
+            .ToDictionary(r => r.Username);
+
+        // One booking, independently assigned at 100% to CS and the requested value to manager.
         (await cs.RegisterTraineeAsync(course, null, 1000, 1000, csShares: new[]
         {
-            new { userId = ids["cs"], percent = 50m },
-            new { userId = ids["manager"], percent = 50m },
+            new { userId = ids["cs"], percent = 100m },
+            new { userId = ids["manager"], percent = (decimal)secondPercent },
         })).EnsureSuccessStatusCode();
 
-        var board = (await cs.GetFromJsonAsync<List<UserIncentiveDto>>("/api/incentives/leaderboard"))!;
-        var csRow = board.Single(r => r.Username == "cs");
-        Assert.Equal(0.5m, csRow.BookingCount);
-        Assert.Equal(500m, csRow.TotalCollected);
-        Assert.Equal(0.5m * 80m, csRow.BaseSalary); // 80/booking base fee, proportional
+        var after = (await cs.GetFromJsonAsync<List<UserIncentiveDto>>("/api/incentives/leaderboard"))!
+            .ToDictionary(r => r.Username);
+        Assert.Equal(1m, after["cs"].BookingCount - before["cs"].BookingCount);
+        Assert.Equal(1000m, after["cs"].TotalCollected - before["cs"].TotalCollected);
+        Assert.Equal(80m, after["cs"].BaseSalary - before["cs"].BaseSalary);
+        var expectedWeight = secondPercent / 100m;
+        Assert.Equal(expectedWeight, after["manager"].BookingCount - before["manager"].BookingCount);
+        Assert.Equal(1000m * expectedWeight, after["manager"].TotalCollected - before["manager"].TotalCollected);
+        Assert.Equal(80m * expectedWeight, after["manager"].BaseSalary - before["manager"].BaseSalary);
     }
 }

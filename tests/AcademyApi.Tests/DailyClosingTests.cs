@@ -37,6 +37,33 @@ public class DailyClosingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Income_increases_its_accounts_daily_closing_and_system_balance()
+    {
+        var admin = await ClientAsAsync("admin");
+        var method = await admin.FirstTransferMethodAsync();
+        var before = await GetClosingAsync(admin);
+        var beforeLine = before.Lines.SingleOrDefault(l => l.Method == method.Name);
+
+        var created = await admin.PostAsJsonAsync("/api/incomes", new
+        {
+            type = "أخرى",
+            description = "Daily closing income",
+            amount = 250m,
+            currency = 0,
+            transferMethodId = method.Id,
+            accountName = method.Name,
+            date = Today,
+        });
+        created.EnsureSuccessStatusCode();
+
+        var after = await GetClosingAsync(admin);
+        var afterLine = after.Lines.Single(l => l.Method == method.Name);
+        Assert.Equal((beforeLine?.IncomingIncomes ?? 0m) + 250m, afterLine.IncomingIncomes);
+        Assert.Equal(before.TotalIncoming + 250m, after.TotalIncoming);
+        Assert.Equal(before.SystemBalance + 250m, after.SystemBalance);
+    }
+
+    [Fact]
     public async Task Setting_actual_equal_to_system_clears_the_mismatch()
     {
         var c = await ClientAsAsync("admin");

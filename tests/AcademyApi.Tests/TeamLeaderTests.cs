@@ -38,10 +38,12 @@ public class TeamLeaderTests : IntegrationTestBase
         return client;
     }
 
-    private static async Task RegisterAsync(HttpClient c, string name, string phone)
+    private static async Task<TraineeDto> RegisterAsync(HttpClient c, string name, string phone)
     {
         var course = await c.FirstCourseIdAsync();
-        (await c.RegisterTraineeAsync(course, null, 1000, 1000, name: name, phone: phone)).EnsureSuccessStatusCode();
+        var response = await c.RegisterTraineeAsync(course, null, 1000, 1000, name: name, phone: phone);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TraineeDto>())!;
     }
 
     private static async Task<UserIncentiveDto> BoardRowAsync(HttpClient c, string username)
@@ -217,6 +219,45 @@ public class TeamLeaderTests : IntegrationTestBase
         Assert.Contains(visible, t => t.Name == "متدرب العضو");   // his team's
         Assert.Contains(visible, t => t.Name == "متدرب القائد");  // his own
         Assert.DoesNotContain(visible, t => t.Name == "متدرب غريب"); // another team's
+    }
+
+    [Fact]
+    public async Task Every_team_leader_read_surface_is_limited_to_their_own_team()
+    {
+        var admin = await ClientAsAsync("admin");
+        var leader = await CreateUserAsync(admin, "scope-leader", "قائد النطاق", TeamLeaderRole);
+        var member = await CreateUserAsync(admin, "scope-member", "عضو النطاق", CsRole, leader.Id);
+        var otherLeader = await CreateUserAsync(admin, "other-leader", "قائد آخر", TeamLeaderRole);
+        var outsider = await CreateUserAsync(admin, "other-member", "عضو فريق آخر", CsRole, otherLeader.Id);
+
+        var leaderClient = await LoginAsync("scope-leader");
+        var memberClient = await LoginAsync("scope-member");
+        var outsiderClient = await LoginAsync("other-member");
+        var ownBooking = await RegisterAsync(leaderClient, "متدرب القائد", "01000000520");
+        var teamBooking = await RegisterAsync(memberClient, "متدرب العضو", "01000000521");
+        var outsideBooking = await RegisterAsync(outsiderClient, "متدرب الفريق الآخر", "01000000522");
+
+        Assert.Equal(HttpStatusCode.OK, (await leaderClient.GetAsync($"/api/trainees/{ownBooking.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await leaderClient.GetAsync($"/api/trainees/{teamBooking.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await leaderClient.GetAsync($"/api/trainees/{outsideBooking.Id}")).StatusCode);
+
+        var assignable = (await leaderClient.GetFromJsonAsync<List<AssignableUserDto>>("/api/users/assignable"))!;
+        Assert.Equal(new[] { leader.Id, member.Id }.Order(), assignable.Select(u => u.Id).Order());
+
+        var leaderboard = (await leaderClient.GetFromJsonAsync<List<UserIncentiveDto>>("/api/incentives/leaderboard"))!;
+        Assert.Equal(new[] { leader.Id, member.Id }.Order(), leaderboard.Select(u => u.UserId).Order());
+        Assert.DoesNotContain(leaderboard, u => u.UserId == outsider.Id || u.UserId == otherLeader.Id);
+
+        var course = await leaderClient.FirstCourseIdAsync();
+        var crossTeamShare = await leaderClient.RegisterTraineeAsync(
+            course, null, 1000, 1000, name: "توزيع خارج الفريق", phone: "01000000523",
+            csShares: new[]
+            {
+                new { userId = leader.Id, percent = 100m },
+                new { userId = outsider.Id, percent = 100m },
+            });
+        Assert.Equal(HttpStatusCode.BadRequest, crossTeamShare.StatusCode);
+        Assert.Contains("أعضاء فريقه فقط", await crossTeamShare.Content.ReadAsStringAsync());
     }
 
     [Fact]

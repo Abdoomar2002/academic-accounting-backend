@@ -67,7 +67,8 @@ internal static class IncentiveCompute
             }
         }
 
-        // A booking's credit is split between its CS shares by percentage (50/50, 70/30, …);
+        // Each CS assignee receives their own percentage of the booking (including overlapping
+        // credit such as 100/100); the combined assignment is validated at registration/update.
         // withdrawn (refunded) bookings earn no credit, and a booking whose commission has already
         // been PAID OUT (CommissionSettlementId set) drops out so the accrual restarts each run.
         var shared = await db.BookingCsShares
@@ -121,8 +122,15 @@ internal static class IncentiveCompute
 public class LeaderboardEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/incentives/leaderboard", async (AcademyDbContext db) =>
-                Results.Ok(await IncentiveCompute.LeaderboardAsync(db)))
+        app.MapGet("/api/incentives/leaderboard", async (AcademyDbContext db, ClaimsPrincipal me) =>
+        {
+            var rows = await IncentiveCompute.LeaderboardAsync(db);
+            var teamUserIds = await TeamLeaderScope.UserIdsAsync(db, me);
+            if (teamUserIds is not null)
+                rows = rows.Where(r => teamUserIds.Contains(r.UserId)).ToList();
+
+            return Results.Ok(rows.Select((row, index) => row with { Rank = index + 1 }));
+        })
             .RequireAnyUser().WithTags("Incentives");
 }
 

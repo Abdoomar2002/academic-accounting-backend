@@ -12,7 +12,8 @@ public record CsShareDto(Guid UserId, string UserName, decimal Percent);
 
 /// <summary>
 /// Booking↔customer-service is one-to-many with percentages: a booking can be split between
-/// several CS users (50/50, 70/30, …) and the percentages must always total exactly 100.
+/// several CS users. Each user receives their own percentage of the booking commission, and
+/// the combined assignment must be between 100% and (number of assignees × 100%) inclusive.
 /// When the client sends no split, the registering user gets 100% (the old behavior).
 /// </summary>
 public static class CsShareLogic
@@ -29,8 +30,10 @@ public static class CsShareLogic
             return (null, "نسبة كل مسؤول يجب أن تكون أكبر من صفر وحتى 100");
         if (inputs.Select(s => s.UserId).Distinct().Count() != inputs.Count)
             return (null, "لا يمكن تكرار نفس المستخدم في توزيع النسب");
-        if (inputs.Sum(s => s.Percent) != 100m)
-            return (null, "مجموع نسب خدمة العملاء يجب أن يساوي 100%");
+        var total = inputs.Sum(s => s.Percent);
+        var maxTotal = inputs.Count * 100m;
+        if (total < 100m || total > maxTotal)
+            return (null, $"مجموع نسب خدمة العملاء يجب أن يكون من 100% إلى {maxTotal:0.#}%");
 
         var ids = inputs.Select(s => s.UserId).ToList();
         var found = await db.Users.CountAsync(u => ids.Contains(u.Id));

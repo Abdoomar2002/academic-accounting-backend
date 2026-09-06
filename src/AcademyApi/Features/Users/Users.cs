@@ -82,9 +82,15 @@ public record AssignableUserDto(Guid Id, string FullName, string Role);
 public class ListAssignableUsersEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/users/assignable", async (AcademyDbContext db) =>
-                Results.Ok(await db.Users.OrderBy(u => u.FullName)
-                    .Select(u => new AssignableUserDto(u.Id, u.FullName, u.Role.ToString())).ToListAsync()))
+        app.MapGet("/api/users/assignable", async (AcademyDbContext db, ClaimsPrincipal me) =>
+        {
+            var q = db.Users.AsQueryable();
+            var teamUserIds = await TeamLeaderScope.UserIdsAsync(db, me);
+            if (teamUserIds is not null) q = q.Where(u => teamUserIds.Contains(u.Id));
+
+            return Results.Ok(await q.OrderBy(u => u.FullName)
+                .Select(u => new AssignableUserDto(u.Id, u.FullName, u.Role.ToString())).ToListAsync());
+        })
             .RequireAnyUser().WithTags("Users");
 }
 

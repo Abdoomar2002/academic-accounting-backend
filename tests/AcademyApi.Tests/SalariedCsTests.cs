@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using AcademyApi.Common;
 using AcademyApi.Features.Commissions;
@@ -129,6 +130,23 @@ public class SalariedCsTests : IntegrationTestBase
         var row = await RowAsync(admin, "cs20");
         Assert.Equal(IncentiveRules.BookingFee, row.BaseSalary); // still 80
         Assert.Equal(0m, row.FixedSalary);                       // and no salary
+    }
+
+    [Fact]
+    public async Task Salaried_cs_sees_only_their_own_or_shared_trainees()
+    {
+        var admin = await ClientAsAsync("admin");
+        await CreateUserAsync(admin, "sal-scope", "خدمة براتب محدودة", SalariedCsRole);
+        var salaried = await LoginAsync("sal-scope");
+
+        var own = await RegisterAsync(salaried, "متدرب الخدمة براتب", "01000000720", Normal);
+        var outside = await RegisterAsync(admin, "متدرب مستخدم آخر", "01000000721", Normal);
+
+        var visible = (await salaried.GetFromJsonAsync<List<TraineeDto>>("/api/trainees?status=all"))!;
+        Assert.Contains(visible, t => t.Id == own.Id);
+        Assert.DoesNotContain(visible, t => t.Id == outside.Id);
+        Assert.Equal(HttpStatusCode.OK, (await salaried.GetAsync($"/api/trainees/{own.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await salaried.GetAsync($"/api/trainees/{outside.Id}")).StatusCode);
     }
 
     // ── The fixed salary ──

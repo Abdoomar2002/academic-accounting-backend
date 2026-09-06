@@ -167,9 +167,8 @@ public class Booking
 }
 
 /// <summary>
-/// A customer-service user's stake in a booking. A booking can be split between several CS users
-/// (e.g. 50/50 or 70/30); the percentages always total 100. Drives per-user dashboard visibility
-/// and the incentive attribution.
+/// A booking can be shared by several customer-service users. Each percentage independently
+/// drives that user's dashboard visibility and incentive credit; the maximum total is assignee-count × 100%.
 /// </summary>
 public class BookingCsShare
 {

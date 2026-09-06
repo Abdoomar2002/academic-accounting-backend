@@ -45,7 +45,7 @@ public class UpdateTraineeEndpoint : IEndpoint
             var b = await db.Bookings.Include(x => x.CsShares).FirstOrDefaultAsync(x => x.Id == id);
             if (b is null) return Results.NotFound();
 
-            // Replace the CS split when one is sent (validated to total 100%); null/empty = untouched.
+            // Replace the CS assignment when sent (total 100% through assignee-count × 100%); null/empty = untouched.
             // Merged in place (update / remove / add) rather than delete-all + reinsert, so the same
             // user keeps their row and the (BookingId, UserId) unique index never churns.
             if (req.CsShares is { Count: > 0 })

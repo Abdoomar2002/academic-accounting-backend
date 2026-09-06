@@ -31,19 +31,9 @@ public class ListTraineesEndpoint : IEndpoint
         {
             var q = db.Bookings.Include(b => b.Course).Include(b => b.Group).Include(b => b.TransferMethod)
                 .Include(b => b.CsShares).AsQueryable();
-            // Customer-service staff see the bookings they created OR hold a share in
-            // (visibility enforced server-side; managers/admin/ceo see everything).
-            if (me.IsInRole(nameof(Role.Cs)) && me.Id() is { } meId)
-                q = q.Where(b => b.AddedByUserId == meId || b.CsShares.Any(s => s.UserId == meId));
-            // A team leader sees his own registrations plus everything his team registers.
-            // Read-only: editing/deleting trainees is manager-level and this role is not.
-            else if (me.IsInRole(nameof(Role.TeamLeader)) && me.Id() is { } leaderId)
-            {
-                var team = await db.Users.Where(u => u.TeamLeaderId == leaderId).Select(u => u.Id).ToListAsync();
-                team.Add(leaderId);
-                q = q.Where(b => (b.AddedByUserId != null && team.Contains(b.AddedByUserId.Value))
-                                 || b.CsShares.Any(s => team.Contains(s.UserId)));
-            }
+            // Regular/salaried CS see only their own/shared registrations; a team leader sees
+            // their own plus their direct team's. Managers/admin/CEO remain unrestricted.
+            q = TeamLeaderScope.RestrictBookings(q, await TeamLeaderScope.BookingUserIdsAsync(db, me));
 
             // Once a booking's commission has been paid out it leaves the working dashboards and
             // stays visible only to admin/CEO for review. They can also filter paid vs unpaid.
@@ -88,11 +78,12 @@ public class ListTraineesEndpoint : IEndpoint
 public class GetTraineeEndpoint : IEndpoint
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/trainees/{id:guid}", async (Guid id, AcademyDbContext db) =>
+        app.MapGet("/api/trainees/{id:guid}", async (Guid id, AcademyDbContext db, ClaimsPrincipal me) =>
         {
-            var b = await db.Bookings.Include(x => x.Course).Include(x => x.Group).Include(x => x.TransferMethod)
-                .Include(x => x.CsShares)
-                .FirstOrDefaultAsync(x => x.Id == id);
+            var q = db.Bookings.Include(x => x.Course).Include(x => x.Group).Include(x => x.TransferMethod)
+                .Include(x => x.CsShares).AsQueryable();
+            q = TeamLeaderScope.RestrictBookings(q, await TeamLeaderScope.BookingUserIdsAsync(db, me));
+            var b = await q.FirstOrDefaultAsync(x => x.Id == id);
             if (b is null) return Results.NotFound();
             var (users, methods) = await TraineeQuery.LookupsAsync(db);
             return Results.Ok(TraineeQuery.ToDto(b, users, methods));
