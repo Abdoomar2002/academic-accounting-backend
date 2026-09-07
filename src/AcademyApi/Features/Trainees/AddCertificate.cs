@@ -57,6 +57,7 @@ public class AddCertificateEndpoint : IEndpoint
             b.CertName = cert.Name;
             b.WantsCert = true;
             b.CertEnrolledOn = today;
+            CertificateFollowUp.Start(b);
             // collected amount == the fee: nothing is left owing and nothing is over-paid
             b.CertFee = req.Amount;
             b.TotalPrice += req.Amount;

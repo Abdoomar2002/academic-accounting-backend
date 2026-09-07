@@ -116,6 +116,11 @@ public class Booking
     /// <summary>Certificate name snapshot at registration time — survives later catalog renames/deletes.</summary>
     public string? CertName { get; set; }
 
+    /// <summary>Operational follow-up state, independent of the trainee/course lifecycle.</summary>
+    public CertificateStatus CertificateStatus { get; set; } = AcademyApi.Domain.CertificateStatus.Pending;
+    public string? CertificateStatusNote { get; set; }
+    public DateTimeOffset? CertificateStatusUpdatedAt { get; set; }
+
     /// <summary>
     /// Set only when the certificate was added AFTER registration. The money is then received on
     /// that day, not on the registration day, so the payment is booked against this date instead
@@ -132,6 +137,9 @@ public class Booking
     public string? StatusNote { get; set; }
     /// <summary>Enrollment kind: current group / old group / recorded lectures.</summary>
     public RegistrationType RegistrationType { get; set; } = RegistrationType.Current;
+
+    /// <summary>Whether this trainee receives the course training as recorded material.</summary>
+    public bool IsRecordedTraining { get; set; }
 
     /// <summary>Where this trainee came from (page / ads / referrals / walk-in) — affects the salaried fee.</summary>
     public LeadSource LeadSource { get; set; } = LeadSource.Normal;

@@ -13,7 +13,7 @@ public record ImportTraineeRow(
     string? Currency, int DiscountPct, string? DiscountReason,
     bool WantsCert, decimal CertFee, string? CertificateName,
     string? MarketerName, string? CsName, string? Notes, string? InstallmentDueDate,
-    string? RegistrationType, string? LeadSource, string? TraineeSource,
+    string? RegistrationType, bool IsRecordedTraining, string? LeadSource, string? TraineeSource,
     string? Status, string? StatusNote, string? BusinessDate,
     // Backward compatibility for sheets/clients made before full-price and paid-price were split.
     decimal Amount)
@@ -312,6 +312,7 @@ public class ImportTraineesEndpoint : IEndpoint
                     Status = status,
                     StatusNote = r.StatusNote?.Trim(),
                     RegistrationType = registrationType,
+                    IsRecordedTraining = r.IsRecordedTraining,
                     LeadSource = leadSource,
                     TraineeSource = r.TraineeSource?.Trim(),
                     MarketerName = string.IsNullOrWhiteSpace(r.MarketerName) ? "استيراد Excel" : r.MarketerName.Trim(),
@@ -319,6 +320,8 @@ public class ImportTraineesEndpoint : IEndpoint
                     BusinessDate = businessDate,
                     AddedByUserId = meId,
                 };
+                if (CertificateFollowUp.IsEnrolled(booking))
+                    CertificateFollowUp.Start(booking);
                 if (ownerId is { } oid)
                 {
                     booking.CsShares.Add(new BookingCsShare { UserId = oid, Percent = 100m });

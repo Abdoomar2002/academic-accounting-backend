@@ -34,6 +34,7 @@ public record UpdateTraineeRequest(
     Guid? AddedByUserId,
     List<CsShareInput>? CsShares,
     RegistrationType? RegistrationType,
+    bool? IsRecordedTraining,
     LeadSource? LeadSource,
     string? TraineeSource);
 
@@ -44,6 +45,7 @@ public class UpdateTraineeEndpoint : IEndpoint
         {
             var b = await db.Bookings.Include(x => x.CsShares).FirstOrDefaultAsync(x => x.Id == id);
             if (b is null) return Results.NotFound();
+            var hadCertificate = CertificateFollowUp.IsEnrolled(b);
 
             // Replace the CS assignment when sent (total 100% through assignee-count × 100%); null/empty = untouched.
             // Merged in place (update / remove / add) rather than delete-all + reinsert, so the same
@@ -96,7 +98,10 @@ public class UpdateTraineeEndpoint : IEndpoint
                     // certificate removed — clear the choice so it doesn't linger on the record
                     b.CertificateTypeId = null;
                     b.CertName = null;
+                    CertificateFollowUp.Reset(b);
                 }
+                else if (!hadCertificate)
+                    CertificateFollowUp.Start(b);
             }
             if (req.CertFee is { } cf) b.CertFee = cf;
             if (req.CertificateTypeId is not null)
@@ -106,14 +111,18 @@ public class UpdateTraineeEndpoint : IEndpoint
                     b.CertificateTypeId = null;
                     b.CertName = null;
                     b.WantsCert = false;
+                    CertificateFollowUp.Reset(b);
                 }
                 else
                 {
                     var cert = await db.CertificateTypes.FindAsync(req.CertificateTypeId);
                     if (cert is null) return Results.BadRequest(new { error = "الشهادة الدولية المختارة غير موجودة" });
+                    var certificateChanged = b.CertificateTypeId != cert.Id || !CertificateFollowUp.IsEnrolled(b);
                     b.CertificateTypeId = cert.Id;
                     b.CertName = cert.Name;
                     b.WantsCert = true;
+                    if (certificateChanged)
+                        CertificateFollowUp.Start(b);
                 }
             }
             if (req.MarketerName is not null && !string.IsNullOrWhiteSpace(req.MarketerName)) b.MarketerName = req.MarketerName.Trim();
@@ -125,6 +134,7 @@ public class UpdateTraineeEndpoint : IEndpoint
             if (req.AddedByUserId is not null) b.AddedByUserId = req.AddedByUserId == Guid.Empty ? null : req.AddedByUserId;
             if (req.InstallmentDueDate is not null) b.InstallmentDueDate = req.InstallmentDueDate;
             if (req.RegistrationType is { } rt) b.RegistrationType = rt;
+            if (req.IsRecordedTraining is { } isRecordedTraining) b.IsRecordedTraining = isRecordedTraining;
             if (req.LeadSource is { } ls) b.LeadSource = ls;
             if (req.TraineeSource is not null) b.TraineeSource = string.IsNullOrWhiteSpace(req.TraineeSource) ? null : req.TraineeSource.Trim();
 

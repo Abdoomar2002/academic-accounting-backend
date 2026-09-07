@@ -45,6 +45,16 @@ public enum TraineeStatus
     Withdrawn = 2,
 }
 
+/// <summary>The operational follow-up state of an international certificate request.</summary>
+public enum CertificateStatus
+{
+    Pending = 0,
+    Processing = 1,
+    Ready = 2,
+    Received = 3,
+    Cancelled = 4,
+}
+
 /// <summary>
 /// How the trainee enrolled — orthogonal to the lifecycle status: a normal current group,
 /// an old (already started/finished) group, or recorded lectures with no live group.

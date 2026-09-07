@@ -74,6 +74,7 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
             e.HasMany(x => x.Payments).WithOne(x => x.Booking).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.StatusHistory).WithOne(x => x.Booking!).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.CsShares).WithOne(x => x.Booking!).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.CertificateStatusNote).HasMaxLength(1000);
             e.HasIndex(x => x.BusinessDate);
             e.HasIndex(x => x.Status);
         });

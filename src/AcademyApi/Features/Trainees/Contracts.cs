@@ -41,13 +41,17 @@ public record TraineeDto(
     string? CertName,
     List<CsShareDto> CsShares,
     string RegistrationType,
+    bool IsRecordedTraining,
     /// <summary>True once this booking's commission has been paid out in a settlement run.</summary>
     bool CommissionPaid,
     /// <summary>Lead origin: "Normal" | "Ads" | "Page" | "Referrals".</summary>
     string LeadSource,
     string? TraineeSource,
     /// <summary>Day the certificate was added after registration (yyyy-MM-dd); null if it came with the booking.</summary>
-    string? CertEnrolledOn);
+    string? CertEnrolledOn,
+    string CertificateStatus,
+    string? CertificateStatusNote,
+    string? CertificateStatusUpdatedAt);
 
 public static class TraineeMapping
 {
@@ -62,8 +66,12 @@ public static class TraineeMapping
         b.CertificateTypeId, b.CertName,
         CsShareLogic.ToDtos(b.CsShares, userNames ?? new Dictionary<Guid, string>()),
         b.RegistrationType.ToString(),
+        b.IsRecordedTraining,
         b.CommissionSettlementId is not null,
         b.LeadSource.ToString(),
         b.TraineeSource,
-        b.CertEnrolledOn?.ToString("yyyy-MM-dd"));
+        b.CertEnrolledOn?.ToString("yyyy-MM-dd"),
+        b.CertificateStatus.ToString(),
+        b.CertificateStatusNote,
+        b.CertificateStatusUpdatedAt?.ToString("O"));
 }

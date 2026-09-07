@@ -160,6 +160,16 @@ namespace AcademyApi.Migrations
                     b.Property<string>("CertName")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("CertificateStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CertificateStatusNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("CertificateStatusUpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid?>("CertificateTypeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -190,11 +200,11 @@ namespace AcademyApi.Migrations
                     b.Property<string>("InstallmentDueDate")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsRecordedTraining")
+                        .HasColumnType("bit");
+
                     b.Property<int>("LeadSource")
                         .HasColumnType("int");
-
-                    b.Property<string>("TraineeSource")
-                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MarketerName")
                         .IsRequired()
@@ -251,6 +261,9 @@ namespace AcademyApi.Migrations
                     b.Property<decimal>("TotalPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("TraineeSource")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid?>("TransferMethodId")
                         .HasColumnType("uniqueidentifier");

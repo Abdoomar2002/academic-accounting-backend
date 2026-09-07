@@ -27,6 +27,7 @@ public record RegisterTraineeRequest(
     string? InstallmentDueDate,
     List<CsShareInput>? CsShares,
     RegistrationType? RegistrationType,
+    bool IsRecordedTraining,
     /// <summary>Lead origin: 0 = walk-in, 1 = ads, 2 = page, 3 = referrals.</summary>
     LeadSource? LeadSource,
     string? TraineeSource,
@@ -107,6 +108,7 @@ public class RegisterTraineeEndpoint : IEndpoint
             Status = startPostponed ? TraineeStatus.Postponed : TraineeStatus.Active,
             StatusNote = startPostponed ? req.StatusNote!.Trim() : null,
             RegistrationType = req.RegistrationType ?? RegistrationType.Current,
+            IsRecordedTraining = req.IsRecordedTraining,
             LeadSource = req.LeadSource ?? LeadSource.Normal,
             TraineeSource = string.IsNullOrWhiteSpace(req.TraineeSource) ? null : req.TraineeSource.Trim(),
             MarketerName = req.MarketerName.Trim(),
@@ -115,6 +117,8 @@ public class RegisterTraineeEndpoint : IEndpoint
             AddedByUserId = me.Id(),
             CsShares = shares!,
         };
+        if (CertificateFollowUp.IsEnrolled(booking))
+            CertificateFollowUp.Start(booking);
         var (users, methods) = await TraineeQuery.LookupsAsync(db);
         // CsName is derived from the split so every legacy display (tables/CSV/invoice) stays right
         booking.CsName = CsShareLogic.DisplayName(booking.CsShares, users);
