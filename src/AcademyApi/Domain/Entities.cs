@@ -256,6 +256,20 @@ public class DailyActualBalance
     public decimal Amount { get; set; }
 }
 
+/// <summary>
+/// A shared, unapproved manager reconciliation amount for one date range and transfer method.
+/// Unlike DailyActualBalance, this must not affect official closing results.
+/// </summary>
+public class ManagerValidationDraft
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateOnly FromDate { get; set; }
+    public DateOnly ToDate { get; set; }
+    public Guid TransferMethodId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 /// <summary>Generic key/value app setting (e.g. "branding" → JSON blob), so the browser stores nothing but the token.</summary>
 public class Setting
 {

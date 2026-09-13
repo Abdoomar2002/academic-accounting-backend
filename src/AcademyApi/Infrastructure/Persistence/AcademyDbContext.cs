@@ -17,6 +17,7 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
     public DbSet<InstallmentPayment> InstallmentPayments => Set<InstallmentPayment>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<DailyActualBalance> DailyActualBalances => Set<DailyActualBalance>();
+    public DbSet<ManagerValidationDraft> ManagerValidationDrafts => Set<ManagerValidationDraft>();
     public DbSet<DeleteRequest> DeleteRequests => Set<DeleteRequest>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -108,6 +109,12 @@ public class AcademyDbContext(DbContextOptions<AcademyDbContext> options) : DbCo
             e.HasIndex(x => x.Username);
         });
         b.Entity<DailyActualBalance>().HasIndex(x => new { x.Date, x.MethodName }).IsUnique();
+        b.Entity<ManagerValidationDraft>(e =>
+        {
+            e.HasIndex(x => new { x.FromDate, x.ToDate, x.TransferMethodId }).IsUnique();
+            e.HasOne<TransferMethod>().WithMany().HasForeignKey(x => x.TransferMethodId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
         b.Entity<Setting>().HasKey(x => x.Key);
     }
 }

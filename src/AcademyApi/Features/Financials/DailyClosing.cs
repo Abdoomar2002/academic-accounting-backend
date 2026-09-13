@@ -120,7 +120,7 @@ public class GetDailyClosingEndpoint : IEndpoint
     }
 }
 
-public record SetActualBalanceRequest(DateOnly Date, string MethodName, decimal? Amount);
+public record SetActualBalanceRequest(DateOnly Date, string MethodName, decimal? Amount, DateOnly? FromDate = null);
 
 public class SetActualBalanceEndpoint : IEndpoint
 {
@@ -128,6 +128,8 @@ public class SetActualBalanceEndpoint : IEndpoint
         app.MapPut("/api/financials/daily-closing/actual", async (SetActualBalanceRequest req, AcademyDbContext db, ClaimsPrincipal user) =>
         {
             if (string.IsNullOrWhiteSpace(req.MethodName)) return Results.BadRequest(new { error = "طريقة الدفع مطلوبة" });
+
+            if (req.FromDate > req.Date) return Results.BadRequest(new { error = "The start date must not be after the end date." });
 
             // Get the current user to check if they're authorized for this method
             var currentUserId = UserMapping.GetUserIdFromClaims(user);
@@ -162,6 +164,21 @@ public class SetActualBalanceEndpoint : IEndpoint
             else
             {
                 existing.Amount = req.Amount.Value;
+            }
+            // A manager approval writes the official balance and clears its unapproved draft
+            // together. Ordinary daily-closing updates omit FromDate and leave drafts alone.
+            if (req.Amount is not null && req.FromDate is not null)
+            {
+                var methodId = await db.TransferMethods
+                    .Where(t => t.Name == req.MethodName)
+                    .Select(t => (Guid?)t.Id)
+                    .FirstOrDefaultAsync();
+                if (methodId is not null)
+                {
+                    var draft = await db.ManagerValidationDrafts.FirstOrDefaultAsync(d =>
+                        d.FromDate == req.FromDate && d.ToDate == req.Date && d.TransferMethodId == methodId);
+                    if (draft is not null) db.ManagerValidationDrafts.Remove(draft);
+                }
             }
             await db.SaveChangesAsync();
             return Results.Ok(new { req.Date, req.MethodName, req.Amount });
@@ -315,6 +332,11 @@ public class SetActualBalanceEndpoint : IEndpoint
                 .GroupBy(a => idByName[a.MethodName])
                 .ToDictionary(g => g.Key, g => g.First().Amount);
 
+            var drafts = await db.ManagerValidationDrafts.AsNoTracking()
+                .Where(d => d.FromDate == dayFrom && d.ToDate == dayTo
+                    && assignedMethodIds.Contains(d.TransferMethodId))
+                .ToDictionaryAsync(d => d.TransferMethodId, d => d.Amount);
+
             // Build the validation lines
             var lines = acc.Select(kv =>
             {
@@ -323,6 +345,7 @@ public class SetActualBalanceEndpoint : IEndpoint
                 var totalIncoming = bk + inst + inc;
                 var system = totalIncoming - outg;
                 decimal? actual = actuals.TryGetValue(methodId, out var a) ? a : null;
+                decimal? draft = drafts.TryGetValue(methodId, out var enteredDraft) ? enteredDraft : null;
                 var diff = actual is null ? 0 : actual.Value - system;
                 var status = actual is null ? "pending" :
                     Math.Abs(diff) < 0.01m ? "matched" :
@@ -332,9 +355,9 @@ public class SetActualBalanceEndpoint : IEndpoint
                     methodId,
                     nameById.TryGetValue(methodId, out var name) ? name : "غير معروف",
                     categoryById.TryGetValue(methodId, out var category) ? category.ToString() : "أخرى",
-                    bk, inst, inc, totalIncoming, outg, system, actual, diff, status);
+                    bk, inst, inc, totalIncoming, outg, system, actual, diff, status, draft);
             })
-            .Where(l => l.TotalIncoming != 0 || l.Outgoing != 0 || l.ActualBalance is not null)
+            .Where(l => l.TotalIncoming != 0 || l.Outgoing != 0 || l.ActualBalance is not null || l.DraftBalance is not null)
             .OrderByDescending(l => l.SystemBalance)
             .ToList();
 
@@ -362,4 +385,5 @@ public class SetActualBalanceEndpoint : IEndpoint
 
     public record ManagerValidationLineDto(Guid TransferMethodId, string MethodName, string Category,
         decimal IncomingBookings, decimal IncomingInstallments, decimal IncomingIncomes, decimal TotalIncoming,
-        decimal Outgoing, decimal SystemBalance, decimal? ActualBalance, decimal Difference, string Status);
+        decimal Outgoing, decimal SystemBalance, decimal? ActualBalance, decimal Difference, string Status,
+        decimal? DraftBalance);

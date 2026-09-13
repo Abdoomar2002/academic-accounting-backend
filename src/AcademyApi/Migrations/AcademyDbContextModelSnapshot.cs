@@ -779,6 +779,38 @@ namespace AcademyApi.Migrations
                     b.ToTable("InstallmentPayments");
                 });
 
+            modelBuilder.Entity("AcademyApi.Domain.ManagerValidationDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TransferMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransferMethodId");
+
+                    b.HasIndex("FromDate", "ToDate", "TransferMethodId")
+                        .IsUnique();
+
+                    b.ToTable("ManagerValidationDrafts");
+                });
+
             modelBuilder.Entity("AcademyApi.Domain.Setting", b =>
                 {
                     b.Property<string>("Key")
@@ -971,6 +1003,15 @@ namespace AcademyApi.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("AcademyApi.Domain.ManagerValidationDraft", b =>
+                {
+                    b.HasOne("AcademyApi.Domain.TransferMethod", null)
+                        .WithMany()
+                        .HasForeignKey("TransferMethodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AppUserTransferMethod", b =>
