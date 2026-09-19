@@ -164,6 +164,8 @@ public class RequestAuditMiddleware(RequestDelegate next, SectionFileLogger file
                     course = b.Course != null ? b.Course.Name : null,
                     group = b.Group != null ? b.Group.Name : null,
                     b.TotalPrice, b.PaidAmount, b.Remaining, status = b.Status.ToString(), b.BusinessDate,
+                    b.WantsCert, b.CertFee, b.CertificateTypeId, b.CertName, b.CertEnrolledOn,
+                    certificateStatus = b.CertificateStatus.ToString(),
                 }).FirstOrDefaultAsync();
             if (section == "courses")
                 return await db.Courses.AsNoTracking().Where(x => x.Id == id)
@@ -188,6 +190,7 @@ public class RequestAuditMiddleware(RequestDelegate next, SectionFileLogger file
         var action = HttpMethods.IsPost(method) ? "create" : HttpMethods.IsDelete(method) ? "delete" : "update";
         var last = segments.Length > 0 ? segments[^1] : "";
         if (segments.Length > 1 && !Guid.TryParse(last, out _)) action = last; // withdraw / postpone / approve / …
+        if (HttpMethods.IsDelete(method) && action == "certificate") action = "delete-certificate";
         return action;
     }
 

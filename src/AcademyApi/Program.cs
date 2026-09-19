@@ -178,6 +178,7 @@ try
         var action = HttpMethods.IsPost(method) ? "create" : HttpMethods.IsDelete(method) ? "delete" : "update";
         var last = segments[^1];
         if (segments.Length > 1 && !Guid.TryParse(last, out _)) action = last;
+        if (HttpMethods.IsDelete(method) && action == "certificate") action = "delete-certificate";
         // dry runs (e.g. /import/validate) change nothing — broadcasting would make every
         // dashboard re-fetch for no reason
         if (action == "validate") return;

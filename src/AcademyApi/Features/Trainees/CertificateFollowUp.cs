@@ -8,6 +8,8 @@ namespace AcademyApi.Features.Trainees;
 
 internal static class CertificateFollowUp
 {
+    public const string PaymentNotePrefix = "رسوم شهادة دولية:";
+
     public static bool IsEnrolled(Booking booking) =>
         booking.WantsCert || booking.CertificateTypeId is not null || booking.CertName is not null;
 
@@ -26,6 +28,11 @@ internal static class CertificateFollowUp
         booking.CertificateStatusNote = null;
         booking.CertificateStatusUpdatedAt = null;
     }
+
+    public static string PaymentNote(string certificateName, string? note) =>
+        string.IsNullOrWhiteSpace(note)
+            ? $"{PaymentNotePrefix} {certificateName}"
+            : $"{PaymentNotePrefix} {certificateName} — {note}";
 }
 
 public record UpdateCertificateStatusRequest(string? Status, string? Note);

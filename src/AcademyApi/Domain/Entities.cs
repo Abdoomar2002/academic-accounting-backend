@@ -127,6 +127,12 @@ public class Booking
     /// of <see cref="BusinessDate"/>. Null = the certificate was part of the original registration.
     /// </summary>
     public DateOnly? CertEnrolledOn { get; set; }
+    /// <summary>
+    /// Exact receipt created when a certificate is added after registration. Keeping its id avoids
+    /// confusing an ordinary course installment for the certificate receipt when enrollment is deleted.
+    /// Legacy rows may be null and are matched by their certificate receipt metadata instead.
+    /// </summary>
+    public Guid? CertificatePaymentId { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal Remaining { get; set; }
 

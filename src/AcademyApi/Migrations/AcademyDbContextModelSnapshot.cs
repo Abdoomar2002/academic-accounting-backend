@@ -160,6 +160,9 @@ namespace AcademyApi.Migrations
                     b.Property<string>("CertName")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("CertificatePaymentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("CertificateStatus")
                         .HasColumnType("int");
 

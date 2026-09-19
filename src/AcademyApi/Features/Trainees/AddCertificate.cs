@@ -68,7 +68,7 @@ public class AddCertificateEndpoint : IEndpoint
             b.Remaining = Math.Max(0, b.TotalPrice - b.PaidAmount);
             b.PayType = b.Remaining > 0 ? PayType.Installment : PayType.Full;
 
-            db.InstallmentPayments.Add(new InstallmentPayment
+            var payment = new InstallmentPayment
             {
                 BookingId = b.Id,
                 TraineeName = b.Name,
@@ -80,10 +80,10 @@ public class AddCertificateEndpoint : IEndpoint
                 Currency = b.Currency,
                 PaidOn = today,
                 ByUserId = me.Id(),
-                Note = string.IsNullOrWhiteSpace(req.Note)
-                    ? $"رسوم شهادة دولية: {cert.Name}"
-                    : $"رسوم شهادة دولية: {cert.Name} — {req.Note}",
-            });
+                Note = CertificateFollowUp.PaymentNote(cert.Name, req.Note),
+            };
+            db.InstallmentPayments.Add(payment);
+            b.CertificatePaymentId = payment.Id;
 
             await db.SaveChangesAsync();
 

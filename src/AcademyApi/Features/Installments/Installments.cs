@@ -200,6 +200,8 @@ public class DeleteInstallmentEndpoint : IEndpoint
                     booking.PaidAmount = Math.Max(0, booking.PaidAmount - p.Amount);
                     booking.Remaining = Math.Max(0, booking.TotalPrice - booking.PaidAmount);
                     booking.PayType = booking.Remaining > 0 ? PayType.Installment : PayType.Full;
+                    if (booking.CertificatePaymentId == p.Id)
+                        booking.CertificatePaymentId = null;
                 }
             }
             db.InstallmentPayments.Remove(p);
